@@ -103,6 +103,7 @@ def test_finalize_writes_and_moves(tmp_path, calls):
     assert out["outputs"][0]["counts"] == {"Invoice PDF Non readable": 2}
     assert (tmp_path / "processed" / "a.xlsx").exists() and not (tmp_path / "input" / "a.xlsx").exists()
     assert not (tmp_path / "work" / "a").exists()
+    assert not (tmp_path / "work").exists()
 
 
 def test_malformed_json_errors(tmp_path, calls):

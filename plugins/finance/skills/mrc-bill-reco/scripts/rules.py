@@ -2,6 +2,7 @@ import difflib
 import re
 
 TOL = 1.0
+ROUNDING_PCT = 0.1
 MAJOR_PCT = 2.0
 BUYER_NAMES = ("ebonoprivatelimited", "ebonopvtltd", "savomart")
 
@@ -158,8 +159,9 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         bi = l.get("bill_line")
         (groups[bi] if bi in groups else extras).append(l)
 
-    qty_issue = tax_unknown = unpaired = False
+    qty_issue = tax_unknown = False
     no_tax_lines = 0
+    price_notes = []
     price_major = price_minor = False
     for i, b in enumerate(bill["lines"]):
         ls = groups[i]
@@ -167,7 +169,7 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         bu = b["subtotal"] / bq if bq else _n(b["unit_price"])
         iq = sum(_n(l["qty_pcs"]) for l in ls)
         if not ls or iq <= 0:
-            qty_issue = unpaired = True
+            qty_issue = True
             remarks.append(f"{b['product']} not on invoice")
             rows.append(_row(b["product"], bq, None, bu, None, b["taxes"], None, b, []))
             continue
@@ -214,10 +216,9 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
                 else:
                     price_minor = True
                 dp = 4 if f"{iu:.2f}" == f"{bu:.2f}" else 2
-                remarks.append(
+                price_notes.append((pct, gap,
                     f"Price on {b['product']}: ₹{iu:.{dp}f} vs ₹{bu:.{dp}f} per unit "
-                    f"(gap ₹{gap:,.2f}, {pct:.2f}%)"
-                )
+                    f"(gap ₹{gap:,.2f}, {pct:.2f}%)"))
         if irate is not None and abs(float(irate) - b["tax_rate_pct"]) > 0.01:
             differs = True
             price_major = price_major or not units
@@ -227,6 +228,14 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
                 b["product"], bq, iq, bu, iu, b["taxes"],
                 None if irate is None else f"{float(irate):g}%", b, ls,
             ))
+
+    price_notes.sort(key=lambda x: -x[0])
+    remarks += [t for p, _, t in price_notes if p > ROUNDING_PCT]
+    tiny = [g for p, g, _ in price_notes if p <= ROUNDING_PCT]
+    if tiny:
+        remarks.append(
+            f"{len(tiny)} line(s) differ by rounding only (≤{ROUNDING_PCT:g}% each, ₹{sum(tiny):,.2f} total)"
+        )
 
     for l in extras:
         qty_issue = True
@@ -246,7 +255,7 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         elif abs(float(tt) - h["tax"]) > TOL:
             gap = abs(float(tt) - h["tax"])
             pct = gap / bill_total * 100 if bill_total else 100.0
-            if not (unpaired or extras):
+            if not qty_issue:
                 price_major, price_minor = price_major or pct > MAJOR_PCT, price_minor or pct <= MAJOR_PCT
             remarks.append(
                 f"Invoice tax total ₹{float(tt):,.2f} vs bill ₹{h['tax']:,.2f} "

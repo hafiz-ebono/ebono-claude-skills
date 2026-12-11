@@ -95,7 +95,7 @@ def write_output(input_path: Path, bills: list[dict], results: list[dict], out_p
                 _round(l["bill_unit"], 4), _round(l["inv_unit"], 4),
                 _diff(l["inv_unit"], l["bill_unit"], 4),
                 l["bill_taxes"], l["inv_taxes"], _taxes_diff(l["inv_taxes"], l["bill_taxes"]),
-                l["cgst"], l["sgst"],
+                _round(l["cgst"], 2), _round(l["sgst"], 2),
                 _round(l["bill_subtotal"], 2), _round(l["inv_subtotal"], 2),
                 _diff(l["inv_subtotal"], l["bill_subtotal"], 2),
                 _round(l["bill_total"], 2), _round(l["inv_total"], 2),
