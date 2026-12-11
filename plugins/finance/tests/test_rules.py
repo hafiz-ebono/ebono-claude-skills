@@ -326,10 +326,10 @@ def test_tax_not_printed_remark_once_per_bill():
 
 
 def test_price_remark_uses_4dp_when_equal_at_2dp():
-    bill = mk_bill([bl(qty=1000, price=33.63)])
-    ext = mk_ext([il(qty=1000, price=33.6349, bill_line=0)])
+    bill = mk_bill([bl(qty=1000, price=4.18)])
+    ext = mk_ext([il(qty=1000, price=4.1849, bill_line=0)])
     rem = [x for x in reconcile(bill, ext)["remarks"] if x.startswith("Price on")]
-    assert rem and "₹33.6349 vs ₹33.6300" in rem[0]
+    assert rem and "₹4.1849 vs ₹4.1800" in rem[0]
 
 
 def test_totals_remark_format():
@@ -420,3 +420,25 @@ def test_tax_total_gap_no_label_with_extra_line():
     r = run(ext=mk_ext([_null_rate_line("Widget", 0), il("Extra", bill_line=None)]))
     assert r["result"] == "Quantity Issue"
     assert any(x.startswith("Invoice tax total ₹") for x in r["remarks"])
+
+
+def test_tax_total_gap_no_label_when_qty_differs():
+    bill = mk_bill([bl("A", qty=100)])
+    ln = _null_rate_line("A", 0)
+    ln.update(qty_pcs=120, taxable=12000.0, tax_amount=None, total=None)
+    r = reconcile(bill, mk_ext([ln], tax_total=2160.0))
+    assert r["result"] == "Quantity Issue"
+    assert any(x.startswith("Invoice tax total ₹") for x in r["remarks"])
+
+
+def test_price_remarks_biggest_first_and_rounding_folded():
+    lines = [bl(f"L{i}", qty=1000, price=10.0) for i in range(3)] + [bl("Big", qty=100, price=30.0)]
+    bill = mk_bill(lines)
+    ext = mk_ext([il(f"L{i}", qty=1000, price=10.005, bill_line=i) for i in range(3)]
+                 + [il("Big", qty=100, price=40.0, bill_line=3)])
+    r = reconcile(bill, ext)
+    assert r["result"] == "Major Price Issue"
+    price = [x for x in r["remarks"] if x.startswith(("Price on", "3 line"))]
+    assert price[0].startswith("Price on Big:")
+    assert "3 line(s) differ by rounding only (≤0.1% each, ₹" in price[1]
+    assert not any(x.startswith("Price on L") for x in r["remarks"])

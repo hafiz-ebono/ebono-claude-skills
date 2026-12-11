@@ -16,7 +16,7 @@ def test_three_sheets_and_rows(tmp_path):
     bills = export.parse_export(src)
     lr = {
         "product": "A", "bill_qty": 2.0, "inv_qty": 5.0, "bill_unit": 10.0, "inv_unit": 10.123456,
-        "bill_taxes": "5% GST P", "inv_taxes": "18%", "cgst": 1.0, "sgst": 1.0,
+        "bill_taxes": "5% GST P", "inv_taxes": "18%", "cgst": 860.8000000000001, "sgst": 1.0,
         "bill_subtotal": 20.0, "inv_subtotal": None, "bill_total": 22.0, "inv_total": 25.0,
     }
     results = [
@@ -79,3 +79,9 @@ def test_formula_like_text_written_as_text(tmp_path):
     cell = d.cell(2, h["Invoice lines/Product"])
     assert cell.data_type == "s" and cell.value == "+SUM(A1)"
     assert wb["Input"]["E2"].data_type == "s"
+
+
+def test_cgst_rounded(tmp_path):
+    test_three_sheets_and_rows(tmp_path)
+    d = openpyxl.load_workbook(tmp_path / "out.xlsx")["line items discrepencies"]
+    assert d["R2"].value == 860.8

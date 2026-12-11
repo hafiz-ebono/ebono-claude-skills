@@ -229,6 +229,10 @@ def finalize(root: Path) -> dict:
         shutil.move(str(src), str(dest))
         shutil.rmtree(work, ignore_errors=True)
         outputs.append({"file": str(out), "counts": counts})
+    try:
+        (root / "work").rmdir()
+    except OSError:
+        pass
     res = {"outputs": outputs}
     if skipped:
         res["skipped"] = skipped
