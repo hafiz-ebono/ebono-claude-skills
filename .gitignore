@@ -7,3 +7,8 @@ __pycache__/
 .pytest_cache/
 work/
 *.pdf
+*.xlsx
+*.xls
+input/
+output/
+processed/

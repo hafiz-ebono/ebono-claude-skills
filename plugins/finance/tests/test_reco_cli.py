@@ -1,0 +1,282 @@
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import openpyxl
+import pytest
+from PIL import Image
+
+import reco
+
+SCRIPT = Path(reco.__file__)
+HEAD = ["Site ID", "Partner", "Vendor Category", "Origin", "Reference", "Invoice/Bill Date",
+        "Invoice PDF URL", "Untaxed Amount Signed", "Tax", "Total", "Invoice lines/Product",
+        "Invoice lines/Quantity", "Invoice lines/Unit Price", "Invoice lines/Taxes",
+        "Invoice lines/CGST", "Invoice lines/SGST", "Invoice lines/Subtotal", "Invoice lines/Total"]
+
+
+def make_input(root, name="a.xlsx", n=2):
+    (root / "input").mkdir(parents=True, exist_ok=True)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(HEAD)
+    for i in range(n):
+        ws.append(["S1", "Vendor X", "Cat", "PO1", f"BILL/{i}", "2026-01-05", f"http://x/{i}.pdf",
+                   -100, 5, 105, "Widget", 2, 50, "GST 5%", 2.5, 2.5, 100, 105])
+    wb.save(root / "input" / name)
+
+
+def fake_fetch(url, dest):
+    Image.new("RGB", (40, 30), "white").save(dest, "PDF")
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    c = []
+    monkeypatch.setattr(reco, "fetch_pdf", lambda u, d: (c.append(u), fake_fetch(u, d)))
+    return c
+
+
+def run(*argv):
+    return subprocess.run([sys.executable, str(SCRIPT), *argv], capture_output=True, text=True)
+
+
+def test_prepare_creates_dirs_and_todo(tmp_path, calls):
+    make_input(tmp_path)
+    out = reco.prepare(tmp_path)
+    for d in ("input", "output", "processed", "work"):
+        assert (tmp_path / d).is_dir()
+    todo = out["inputs"][0]["todo"]
+    assert out["inputs"][0]["bills"] == 2 and len(todo) == 2
+    assert all(t["images"] and Path(t["images"][0]).is_absolute() for t in todo)
+
+
+def test_prepare_resume_reuses_existing(tmp_path, calls):
+    make_input(tmp_path)
+    reco.prepare(tmp_path)
+    n = len(calls)
+    (tmp_path / "work" / "a" / "1.json").write_text("{}")
+    out = reco.prepare(tmp_path)
+    assert len(calls) == n
+    assert [t["idx"] for t in out["inputs"][0]["todo"]] == [2]
+
+
+def test_download_failure_marks_bill(tmp_path, monkeypatch):
+    make_input(tmp_path, n=1)
+
+    def boom(u, d):
+        raise OSError("404")
+
+    monkeypatch.setattr(reco, "fetch_pdf", boom)
+    out = reco.prepare(tmp_path)
+    assert out["inputs"][0]["todo"] == []
+    bills = json.loads((tmp_path / "work" / "a" / "bills.json").read_text())["bills"]
+    assert bills[0]["download_error"].startswith("PDF download failed")
+    reco.finalize(tmp_path)
+    ws = openpyxl.load_workbook(next((tmp_path / "output").glob("*.xlsx")))["Results"]
+    assert ws.cell(2, 11).value == "Invoice PDF Non readable"
+
+
+def test_finalize_refuses_when_missing(tmp_path, calls):
+    make_input(tmp_path)
+    reco.prepare(tmp_path)
+    r = run("finalize", str(tmp_path))
+    assert r.returncode == 2 and json.loads(r.stdout)["error"] == "missing_extractions"
+    assert (tmp_path / "input" / "a.xlsx").exists()
+    assert not list((tmp_path / "output").glob("*.xlsx"))
+
+
+def _extract_all(root, stem="a", n=2):
+    for i in range(1, n + 1):
+        (root / "work" / stem / f"{i}.json").write_text(json.dumps({"readable": False, "unreadable_reason": "blurry"}))
+
+
+def test_finalize_writes_and_moves(tmp_path, calls):
+    make_input(tmp_path)
+    reco.prepare(tmp_path)
+    _extract_all(tmp_path)
+    out = reco.finalize(tmp_path)
+    files = list((tmp_path / "output").glob("*.xlsx"))
+    assert len(files) == 1 and re.fullmatch(r"a - Reco \d{4}-\d{2}-\d{2} \d{4}\.xlsx", files[0].name)
+    assert out["outputs"][0]["counts"] == {"Invoice PDF Non readable": 2}
+    assert (tmp_path / "processed" / "a.xlsx").exists() and not (tmp_path / "input" / "a.xlsx").exists()
+    assert not (tmp_path / "work" / "a").exists()
+
+
+def test_malformed_json_errors(tmp_path, calls):
+    make_input(tmp_path)
+    reco.prepare(tmp_path)
+    _extract_all(tmp_path)
+    (tmp_path / "work" / "a" / "2.json").write_text("{nope")
+    r = run("finalize", str(tmp_path))
+    assert r.returncode == 2 and "2.json" in r.stdout
+
+
+def test_processed_name_clash_suffixed(tmp_path, calls):
+    make_input(tmp_path)
+    (tmp_path / "processed").mkdir()
+    (tmp_path / "processed" / "a.xlsx").write_text("old")
+    reco.prepare(tmp_path)
+    _extract_all(tmp_path)
+    reco.finalize(tmp_path)
+    assert (tmp_path / "processed" / "a.xlsx").read_text() == "old"
+    assert any(p.name.startswith("a (") for p in (tmp_path / "processed").iterdir())
+
+
+def test_crop_rotate(tmp_path):
+    src = tmp_path / "i.png"
+    Image.new("RGB", (100, 50)).save(src)
+    r = run("crop", str(src), "--out", str(tmp_path / "o.png"), "--rotate", "90")
+    assert json.loads(r.stdout)["size"] == [50, 100]
+
+
+def test_crop_box_width(tmp_path):
+    src = tmp_path / "i.png"
+    Image.new("RGB", (100, 50)).save(src)
+    r = run("crop", str(src), "--out", str(tmp_path / "o.png"), "--box", "0,0,0.5,1", "--width", "100")
+    assert json.loads(r.stdout)["size"] == [100, 100]
+
+
+def test_output_not_overwritten(tmp_path, calls):
+    for _ in range(2):
+        make_input(tmp_path)
+        reco.prepare(tmp_path)
+        _extract_all(tmp_path)
+        reco.finalize(tmp_path)
+    assert len(list((tmp_path / "output").glob("*.xlsx"))) == 2
+
+
+def test_changed_input_rebuilds_prepare(tmp_path, calls):
+    make_input(tmp_path, n=2)
+    reco.prepare(tmp_path)
+    _extract_all(tmp_path)
+    make_input(tmp_path, n=3)
+    out = reco.prepare(tmp_path)
+    assert out["inputs"][0]["bills"] == 3 and len(out["inputs"][0]["todo"]) == 3
+
+
+def test_changed_input_blocks_finalize(tmp_path, calls):
+    make_input(tmp_path, n=2)
+    reco.prepare(tmp_path)
+    _extract_all(tmp_path)
+    make_input(tmp_path, n=3)
+    r = run("finalize", str(tmp_path))
+    assert r.returncode == 2 and json.loads(r.stdout) == {"error": "input_changed", "stem": "a"}
+    assert not list((tmp_path / "output").glob("*.xlsx"))
+
+
+def test_stale_work_dir_skipped(tmp_path, calls):
+    make_input(tmp_path, "a.xlsx")
+    make_input(tmp_path, "b.xlsx")
+    reco.prepare(tmp_path)
+    _extract_all(tmp_path, "b")
+    (tmp_path / "input" / "a.xlsx").unlink()
+    out = reco.finalize(tmp_path)
+    assert out["skipped"] == [{"stem": "a", "reason": "input missing"}]
+    assert len(out["outputs"]) == 1 and out["outputs"][0]["file"].find("b - Reco") > 0
+
+
+def test_fetch_pdf_rejects_non_http(tmp_path):
+    for u in ("file:///etc/passwd", "ftp://x/a.pdf", ""):
+        with pytest.raises(ValueError):
+            reco.fetch_pdf(u, tmp_path / "x.pdf")
+
+
+def test_rerun_retries_failed_downloads_only(tmp_path, monkeypatch):
+    make_input(tmp_path)
+    seen = []
+
+    def flaky(u, d):
+        seen.append(u)
+        if u.endswith("/1.pdf"):
+            raise OSError("blip")
+        fake_fetch(u, d)
+
+    monkeypatch.setattr(reco, "fetch_pdf", flaky)
+    out = reco.prepare(tmp_path)
+    assert [t["idx"] for t in out["inputs"][0]["todo"]] == [1]
+    seen.clear()
+    monkeypatch.setattr(reco, "fetch_pdf", lambda u, d: (seen.append(u), fake_fetch(u, d)))
+    out = reco.prepare(tmp_path)
+    assert seen == ["http://x/1.pdf"]
+    assert sorted(t["idx"] for t in out["inputs"][0]["todo"]) == [1, 2]
+    bills = json.loads((tmp_path / "work" / "a" / "bills.json").read_text())["bills"]
+    assert bills[1]["download_error"] is None and bills[1]["images"]
+
+
+GOOD_LINE = {"desc": "Widget", "qty_pcs": 2, "qty_as_printed": "2", "pack_size_note": None,
+             "tax_rate_pct": 5, "taxable": 100.0, "tax_amount": 5.0, "total": 105.0, "bill_line": 0}
+
+
+def _good_ext(**kw):
+    e = {"readable": True, "unreadable_reason": None, "invoice_no": "BILL/0",
+         "invoice_date": "2026-01-05", "seller_name": "Vendor X", "buyer_name": "EBONO PVT LTD",
+         "buyer_gstin": None, "po_no": "PO1", "po_source": "printed", "lines": [dict(GOOD_LINE)],
+         "subtotal": 100.0, "tax_total": 5.0, "round_off": None, "grand_total": 105.0, "notes": []}
+    e.update(kw)
+    return e
+
+
+@pytest.mark.parametrize("ext", [
+    [],
+    {"readable": "yes"},
+    {"readable": False, "unreadable_reason": 5},
+    _good_ext(lines=None),
+    _good_ext(lines=["x"]),
+    _good_ext(lines=[dict(GOOD_LINE, qty_pcs="2")]),
+    _good_ext(lines=[dict(GOOD_LINE, taxable=True)]),
+    _good_ext(lines=[dict(GOOD_LINE, bill_line=0.0)]),
+    _good_ext(lines=[dict(GOOD_LINE, bill_line=True)]),
+    _good_ext(lines=[dict(GOOD_LINE, desc=7)]),
+    _good_ext(grand_total="105"),
+    _good_ext(invoice_no=123),
+    _good_ext(po_source=1),
+    _good_ext(notes="smudged"),
+])
+def test_malformed_extraction_types_reported(tmp_path, calls, ext):
+    make_input(tmp_path, n=1)
+    reco.prepare(tmp_path)
+    (tmp_path / "work" / "a" / "1.json").write_text(json.dumps(ext))
+    r = run("finalize", str(tmp_path))
+    out = json.loads(r.stdout)
+    assert r.returncode == 2 and out["error"] == "missing_extractions"
+    assert re.search(r"1\.json \(malformed JSON: .+\)$", out["missing"][0])
+
+
+def test_valid_extraction_finalizes(tmp_path, calls):
+    make_input(tmp_path, n=1)
+    reco.prepare(tmp_path)
+    (tmp_path / "work" / "a" / "1.json").write_text(json.dumps(_good_ext(round_off=0)))
+    assert reco.finalize(tmp_path)["outputs"]
+
+
+def test_network_blocked_flag(tmp_path, monkeypatch):
+    make_input(tmp_path)
+
+    def boom(u, d):
+        raise OSError("<urlopen error [Errno 8] nodename nor servname provided>")
+
+    monkeypatch.setattr(reco, "fetch_pdf", boom)
+    assert reco.prepare(tmp_path)["inputs"][0]["network_blocked"] is True
+    monkeypatch.setattr(reco, "fetch_pdf", lambda u, d: (u.endswith("/1.pdf") and boom(u, d), fake_fetch(u, d)))
+    assert reco.prepare(tmp_path)["inputs"][0]["network_blocked"] is False
+
+
+def test_network_blocked_false_when_ok(tmp_path, calls):
+    make_input(tmp_path)
+    assert reco.prepare(tmp_path)["inputs"][0]["network_blocked"] is False
+
+
+def test_page_images_error_is_warning(tmp_path, calls, monkeypatch):
+    import pypdf
+
+    def bad(self):
+        raise ValueError("unsupported filter")
+
+    monkeypatch.setattr(pypdf.PageObject, "images", property(bad))
+    make_input(tmp_path, n=1)
+    t = reco.prepare(tmp_path)["inputs"][0]["todo"]
+    assert len(t) == 1 and t[0]["images"] == []
+    assert t[0]["warnings"] == ["page 1 images not extractable"]
