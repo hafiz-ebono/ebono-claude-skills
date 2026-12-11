@@ -1,0 +1,9 @@
+docs/
+.claude/
+.planning/
+.superpowers/
+__pycache__/
+*.pyc
+.pytest_cache/
+work/
+*.pdf
