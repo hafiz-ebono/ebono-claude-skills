@@ -213,7 +213,7 @@ GOOD_LINE = {"desc": "Widget", "qty_pcs": 2, "qty_as_printed": "2", "pack_size_n
 def _good_ext(**kw):
     e = {"readable": True, "unreadable_reason": None, "invoice_no": "BILL/0",
          "invoice_date": "2026-01-05", "seller_name": "Vendor X", "buyer_name": "EBONO PVT LTD",
-         "buyer_gstin": None, "po_no": "PO1", "po_source": "printed", "lines": [dict(GOOD_LINE)],
+         "po_no": "PO1", "po_source": "printed", "lines": [dict(GOOD_LINE)],
          "subtotal": 100.0, "tax_total": 5.0, "round_off": None, "grand_total": 105.0, "notes": []}
     e.update(kw)
     return e
