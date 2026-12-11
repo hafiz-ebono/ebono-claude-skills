@@ -131,7 +131,7 @@ _NUM_LINE = ("qty_pcs", "taxable", "tax_amount", "total", "tax_rate_pct")
 _STR_LINE = ("desc", "qty_as_printed", "pack_size_note")
 _NUM_HEAD = ("subtotal", "tax_total", "round_off", "grand_total")
 _STR_HEAD = ("unreadable_reason", "invoice_no", "invoice_date", "seller_name", "buyer_name",
-             "buyer_gstin", "po_no", "po_source")
+             "po_no", "po_source")
 
 
 def _num_ok(v) -> bool:

@@ -43,7 +43,7 @@ python3 <skill folder>/scripts/reco.py crop <image> --out <image folder>/crop_p1
 ## 4. Header fields
 
 - `seller_name`: the vendor's name at the top (the "from" party).
-- `buyer_name`, `buyer_gstin`: the "Bill to" party and its GSTIN. Not the ship-to.
+- `buyer_name`: the "Bill to" party name. Not the ship-to.
 - `po_no` and `po_source`:
   - `printed`: PO number printed in the invoice body. `po_no` = as printed.
   - `handwritten`: written in pen or stamped on the invoice page, and legible.
@@ -99,7 +99,6 @@ Write exactly these keys. `readable: false` needs only `readable` and
   "invoice_date": "YYYY-MM-DD" | null,
   "seller_name": string | null,
   "buyer_name": string | null,
-  "buyer_gstin": string | null,
   "po_no": string | null,
   "po_source": "printed" | "handwritten" | "absent" | "illegible",
   "lines": [
@@ -137,7 +136,6 @@ display stand at qty 0.
   "invoice_date": "2026-12-02",
   "seller_name": "Acme Foods Distributors",
   "buyer_name": "EBONO PRIVATE LIMITED",
-  "buyer_gstin": "29AAGCE1511K1ZP",
   "po_no": "PO1234567",
   "po_source": "handwritten",
   "lines": [

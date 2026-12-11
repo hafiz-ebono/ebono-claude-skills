@@ -3,7 +3,7 @@ import re
 
 TOL = 1.0
 MAJOR_PCT = 2.0
-EBONO_GSTINS = {"29AAGCE1511K1ZP"}
+BUYER_NAMES = ("ebonoprivatelimited", "ebonopvtltd", "savomart")
 
 _STOP = {"pvt", "private", "ltd", "limited", "llp", "the"}
 _LOOKALIKE = str.maketrans("OIL", "011")
@@ -40,12 +40,9 @@ def _seller_ok(a: str, b: str) -> bool:
     return sub or subset or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
-def _buyer_ok(name, gstin) -> bool:
-    flat = re.sub(r"[^a-z0-9]", "", (name or "").lower())
-    return (
-        "ebonoprivatelimited" in flat or "ebonopvtltd" in flat
-        or (gstin or "").strip().upper() in EBONO_GSTINS
-    )
+def _buyer_ok(name) -> bool:
+    flat = re.sub(r"[^a-z0-9]", "", name.lower())
+    return any(n in flat for n in BUYER_NAMES)
 
 
 def _po(s) -> str:
@@ -82,11 +79,11 @@ def _prechecks(h: dict, ext: dict) -> tuple[list[str], list[str]]:
     elif not _seller_ok(ext["seller_name"], h["partner"] or ""):
         fails.append(f"Seller {ext['seller_name']} vs vendor {h['partner']}")
 
-    name, gstin = ext.get("buyer_name"), ext.get("buyer_gstin")
-    if name is None and gstin is None:
+    name = ext.get("buyer_name")
+    if not name:
         fails.append("Buyer not legible on invoice")
-    elif not _buyer_ok(name, gstin):
-        fails.append(f"Buyer {name or gstin} is not Ebono")
+    elif not _buyer_ok(name):
+        fails.append(f"Buyer {name} is not Ebono / Savomart")
 
     src = ext.get("po_source")
     origin = h.get("origin")

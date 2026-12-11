@@ -43,7 +43,7 @@ def mk_ext(lines=None, **fields):
     e = {
         "readable": True, "unreadable_reason": None, "invoice_no": "ACME/001",
         "invoice_date": "2026-12-01", "seller_name": "Acme Traders",
-        "buyer_name": "SAVO MART / EBONO PVT LTD", "buyer_gstin": None,
+        "buyer_name": "SAVO MART / EBONO PVT LTD",
         "po_no": "PO100", "po_source": "printed", "lines": lines,
         "subtotal": sum(x["taxable"] or 0 for x in lines),
         "tax_total": sum(x["tax_amount"] or 0 for x in lines),
@@ -115,14 +115,17 @@ def test_po_mismatch_fails():
     assert run(ext=mk_ext(po_no="PO999"))["result"] == "Precheck Failed"
 
 
-@pytest.mark.parametrize("name,gstin,ok", [
-    ("SAVO MART / EBONO PVT LTD", None, True),
-    ("SAVO MART", "29AAGCE1511K1ZP", True),
-    ("BLUE FRESH", None, False),
-    (None, None, False),
+@pytest.mark.parametrize("name,ok", [
+    ("SAVO MART / EBONO PVT LTD", True),
+    ("EBONO PRIVATE LIMITED", True),
+    ("Ebono Pvt. Ltd.", True),
+    ("SAVO MART", True),
+    ("SAVOMART", True),
+    ("BLUE FRESH", False),
+    (None, False),
 ])
-def test_buyer_rules(name, gstin, ok):
-    r = run(ext=mk_ext(buyer_name=name, buyer_gstin=gstin))
+def test_buyer_rules(name, ok):
+    r = run(ext=mk_ext(buyer_name=name))
     assert (r["result"] == "All Pass") is ok
 
 

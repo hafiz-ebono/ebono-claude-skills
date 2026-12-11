@@ -47,7 +47,7 @@ The report has 3 sheets: **Input** (your export), **Results** (one row per bill)
 ```mermaid
 flowchart TD
     P{Can the invoice<br/>be read?} -- No --> NR[Invoice PDF Non readable]
-    P -- Yes --> C1[Check invoice no, date,<br/>vendor, billed to Ebono, PO]
+    P -- Yes --> C1[Check invoice no, date,<br/>vendor, billed to<br/>Ebono / Savomart, PO]
     C1 --> C2[Check each line:<br/>quantity, price, GST]
     C2 --> R[Result: one or more labels]
 ```
@@ -58,7 +58,7 @@ flowchart TD
 | **Minor Price Issue** | Small price differences, every line within 2% | Round off and approve |
 | **Major Price Issue** | A line is off by more than 2%, or the GST rate differs | Check with the stakeholder |
 | **Quantity Issue** | Quantities differ, or a line is missing / extra | Check with the stakeholder |
-| **Precheck Failed** | Invoice no, date, vendor, "billed to" or PO doesn't match (or PO not on invoice) | Check with the stakeholder |
+| **Precheck Failed** | Invoice no, date or vendor doesn't match, not billed to Ebono Private Limited / Savomart, or PO missing / different | Check with the stakeholder |
 | **Invoice PDF Non readable** | Page missing, blurry photo or download failed | Get a clear PDF and run again |
 
 A bill can have more than one result (e.g. `Precheck Failed; Quantity Issue`). The **Remarks** column says exactly what differs. Differences of ₹1 or less are ignored as rounding.
