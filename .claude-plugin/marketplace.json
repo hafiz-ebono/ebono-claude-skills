@@ -1,0 +1,11 @@
+{
+  "name": "ebono-claude-skills",
+  "owner": { "name": "Hafiz (Ebono)" },
+  "plugins": [
+    {
+      "name": "finance",
+      "source": "./plugins/finance",
+      "description": "Finance (AP) skills for Ebono teams"
+    }
+  ]
+}
