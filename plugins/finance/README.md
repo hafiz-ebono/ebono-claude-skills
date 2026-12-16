@@ -11,16 +11,20 @@ flowchart LR
     A[Odoo export .xlsx] --> B[input folder] --> C[Run in Claude] --> D[Claude reads each invoice] --> E[Excel report in output]
 ```
 
-### Set up once
-1. Claude Desktop → **Customize → Plugins → Add marketplace** → `hafiz-ebono/ebono-claude-skills` → install **finance**, turn on **auto-sync**.
-2. Create a folder `MRC Bill Reco` (e.g. on Desktop).
-3. Allow `services.ebono.com` in Claude's network settings.
-4. Create a saved task, frequency **Manually**, folder `MRC Bill Reco`, prompt:
-   `Use the mrc-bill-reco skill to reconcile every export in input/.`
+### Set up once (Claude Desktop)
+1. **Install** — sidebar **Plugins** → **Add → Add marketplace** → `hafiz-ebono/ebono-claude-skills` → install **finance**.
+2. **Allow downloads** — **Settings → Capabilities** → turn on *Use the internet while making files* → **Allowed websites → Manage** → add `services.ebono.com`.
+3. **Folder** — create `MRC Bill Reco` with an `input` folder inside (e.g. on Desktop). `output` and `processed` are created on the first run.
+4. **Task** — **Your library → Scheduled → New**:
+   - **Name:** `MRC Bill Reco`
+   - **Instructions:** `Use the mrc-bill-reco skill to reconcile every export in input/.`
+   - **Trigger:** Schedule → **Monthly** (there is no manual option; you run it yourself below)
+   - **Advanced settings:** turn on **Require this computer** and pick the `MRC Bill Reco` folder
+   - **Create**
 
 ### Use
 1. Drop the Odoo export (up to ~25 bills) into `MRC Bill Reco/input`.
-2. Open the task → **Run**.
+2. Open the task → **New run**. Keep the computer awake and Claude open until it finishes.
 3. Open the report in `output`. The export moves to `processed`.
 
 ### Results

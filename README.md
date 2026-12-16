@@ -10,7 +10,7 @@ Ready-made skills that teach Claude to do Ebono team tasks. Install once, then j
 
 ## How to use
 
-1. **Install** (once): in Claude Desktop go to **Customize → Plugins → Add marketplace**, enter `hafiz-ebono/ebono-claude-skills`, then install your team's plugin (e.g. `finance`) and turn on **auto-sync**.
+1. **Install** (once): in Claude Desktop go to **Plugins → Add → Add marketplace**, enter `hafiz-ebono/ebono-claude-skills`, then install your team's plugin (e.g. `finance`) and turn on **auto-sync**.
 2. **Use**: ask Claude in plain words, e.g. *"Run MRC bill reco"*, or follow your team's guide linked above.
 3. **Update**: nothing to do with auto-sync on. Otherwise click **Check for updates** on the plugin.
 
