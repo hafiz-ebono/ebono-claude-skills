@@ -46,8 +46,9 @@ def run(*argv):
 def test_prepare_creates_dirs_and_todo(tmp_path, calls):
     make_input(tmp_path)
     out = reco.prepare(tmp_path)
-    for d in ("input", "output", "processed", "work"):
+    for d in ("input", "output", "work"):
         assert (tmp_path / d).is_dir()
+    assert not (tmp_path / "processed").exists()
     todo = out["inputs"][0]["todo"]
     assert out["inputs"][0]["bills"] == 2 and len(todo) == 2
     assert all(t["images"] and Path(t["images"][0]).is_absolute() for t in todo)
@@ -101,7 +102,7 @@ def test_finalize_writes_and_moves(tmp_path, calls):
     files = list((tmp_path / "output").glob("*.xlsx"))
     assert len(files) == 1 and re.fullmatch(r"a - Reco \d{4}-\d{2}-\d{2} \d{4}\.xlsx", files[0].name)
     assert out["outputs"][0]["counts"] == {"Invoice PDF Non readable": 2}
-    assert (tmp_path / "processed" / "a.xlsx").exists() and not (tmp_path / "input" / "a.xlsx").exists()
+    assert (tmp_path / "input" / "a.xlsx").exists()
     assert not (tmp_path / "work" / "a").exists()
     assert not (tmp_path / "work").exists()
 
@@ -115,15 +116,38 @@ def test_malformed_json_errors(tmp_path, calls):
     assert r.returncode == 2 and "2.json" in r.stdout
 
 
-def test_processed_name_clash_suffixed(tmp_path, calls):
+def _done_run(root):
+    reco.prepare(root)
+    _extract_all(root)
+    return reco.finalize(root)
+
+
+def test_reconciled_export_skipped_next_run(tmp_path, calls):
     make_input(tmp_path)
-    (tmp_path / "processed").mkdir()
-    (tmp_path / "processed" / "a.xlsx").write_text("old")
-    reco.prepare(tmp_path)
-    _extract_all(tmp_path)
-    reco.finalize(tmp_path)
-    assert (tmp_path / "processed" / "a.xlsx").read_text() == "old"
-    assert any(p.name.startswith("a (") for p in (tmp_path / "processed").iterdir())
+    _done_run(tmp_path)
+    n = len(calls)
+    out = reco.prepare(tmp_path)
+    assert out["inputs"] == []
+    assert out["already_done"][0]["stem"] == "a"
+    assert out["already_done"][0]["report"].startswith("a - Reco ")
+    assert len(calls) == n
+
+
+def test_changed_export_same_name_runs_again(tmp_path, calls):
+    make_input(tmp_path)
+    _done_run(tmp_path)
+    make_input(tmp_path, n=1)
+    out = reco.prepare(tmp_path)
+    assert [i["stem"] for i in out["inputs"]] == ["a"] and out["already_done"] == []
+
+
+def test_deleting_report_reruns_export(tmp_path, calls):
+    make_input(tmp_path)
+    _done_run(tmp_path)
+    for f in (tmp_path / "output").glob("*.xlsx"):
+        f.unlink()
+    out = reco.prepare(tmp_path)
+    assert [i["stem"] for i in out["inputs"]] == ["a"]
 
 
 def test_crop_rotate(tmp_path):
@@ -141,10 +165,10 @@ def test_crop_box_width(tmp_path):
 
 
 def test_output_not_overwritten(tmp_path, calls):
-    for _ in range(2):
-        make_input(tmp_path)
+    for n in (1, 2):
+        make_input(tmp_path, n=n)
         reco.prepare(tmp_path)
-        _extract_all(tmp_path)
+        _extract_all(tmp_path, n=n)
         reco.finalize(tmp_path)
     assert len(list((tmp_path / "output").glob("*.xlsx"))) == 2
 

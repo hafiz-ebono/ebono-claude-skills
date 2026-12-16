@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -36,6 +37,29 @@ def fetch_pdf(url: str, dest: Path) -> None:
 def _sig(path: Path) -> list[int]:
     st = Path(path).stat()
     return [st.st_size, st.st_mtime_ns]
+
+
+FP_TAG = "mrc-bill-reco:"
+
+
+def _fingerprint(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _done_reports(output: Path) -> dict:
+    import openpyxl
+
+    done = {}
+    for f in sorted(output.glob("*.xlsx")):
+        if f.name.startswith(("~$", ".")):
+            continue
+        try:
+            subject = openpyxl.load_workbook(f, read_only=True).properties.subject or ""
+        except Exception:
+            continue
+        if subject.startswith(FP_TAG):
+            done[subject[len(FP_TAG):]] = f.name
+    return done
 
 
 def _unique(path: Path, stamp: str) -> Path:
@@ -120,11 +144,19 @@ def prepare(root: Path) -> dict:
         import openpyxl, pypdf, PIL  # noqa: F401
     except ImportError:
         raise Fail({"error": "missing_dependency", "install": INSTALL}, 3)
-    for d in ("input", "output", "processed", "work"):
+    for d in ("input", "output", "work"):
         (root / d).mkdir(exist_ok=True)
     from export import list_inputs
 
-    return {"inputs": [_prepare_one(p, root / "work" / p.stem) for p in list_inputs(root / "input")]}
+    done = _done_reports(root / "output")
+    inputs, already = [], []
+    for p in list_inputs(root / "input"):
+        report = done.get(_fingerprint(p))
+        if report:
+            already.append({"stem": p.stem, "report": report})
+        else:
+            inputs.append(_prepare_one(p, root / "work" / p.stem))
+    return {"inputs": inputs, "already_done": already}
 
 
 _NUM_LINE = ("qty_pcs", "taxable", "tax_amount", "total", "tax_rate_pct")
@@ -220,13 +252,11 @@ def finalize(root: Path) -> dict:
         results = [reconcile(b, exts.get(b["idx"]), b["download_error"]) for b in bills]
         now = datetime.now()
         out = _unique(root / "output" / f"{src.stem} - Reco {now:%Y-%m-%d %H%M}.xlsx", f"{now:%Y%m%d-%H%M%S}")
-        write_output(src, bills, results, out)
+        write_output(src, bills, results, out, FP_TAG + _fingerprint(src))
         counts = {}
         for r in results:
             for label in r["result"].split("; "):
                 counts[label] = counts.get(label, 0) + 1
-        dest = _unique(root / "processed" / src.name, f"{now:%Y%m%d-%H%M%S}")
-        shutil.move(str(src), str(dest))
         shutil.rmtree(work, ignore_errors=True)
         outputs.append({"file": str(out), "counts": counts})
     try:

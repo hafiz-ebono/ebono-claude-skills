@@ -58,11 +58,13 @@ def _finish(ws):
     ws.auto_filter.ref = ws.dimensions
 
 
-def write_output(input_path: Path, bills: list[dict], results: list[dict], out_path: Path) -> None:
+def write_output(input_path: Path, bills: list[dict], results: list[dict], out_path: Path,
+                 subject: str | None = None) -> None:
     src = openpyxl.load_workbook(input_path).active
     col = {str(c.value).strip(): c.column for c in src[1] if c.value is not None}
 
     wb = openpyxl.Workbook()
+    wb.properties.subject = subject
     inp = wb.active
     inp.title = "Input"
     for row in src.iter_rows():
