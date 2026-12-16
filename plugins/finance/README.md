@@ -14,7 +14,7 @@ flowchart LR
 ### Set up once (Claude Desktop)
 1. **Install** — sidebar **Plugins** → **Add → Add marketplace** → `hafiz-ebono/ebono-claude-skills` → install **finance**.
 2. **Allow downloads** — **Settings → Capabilities** → turn on *Use the internet while making files* → **Allowed websites → Manage** → add `services.ebono.com`.
-3. **Folder** — create `MRC Bill Reco` with an `input` folder inside (e.g. on Desktop). `output` and `processed` are created on the first run.
+3. **Folder** — create `MRC Bill Reco` with an `input` folder inside (e.g. on Desktop). `output` is created on the first run.
 4. **Task** — **Your library → Scheduled → New**:
    - **Name:** `MRC Bill Reco`
    - **Instructions:** `Use the mrc-bill-reco skill to reconcile every export in input/.`
@@ -25,7 +25,9 @@ flowchart LR
 ### Use
 1. Drop the Odoo export (up to ~25 bills) into `MRC Bill Reco/input`.
 2. Open the task → **New run**. Keep the computer awake and Claude open until it finishes.
-3. Open the report in `output`. The export moves to `processed`.
+3. Open the report in `output`.
+
+Exports stay in `input`. **An export with a report in `output` is done** and is skipped next time (unless its content changed). Delete finished exports from `input` whenever you like; delete a report to have that export redone.
 
 ### Results
 
