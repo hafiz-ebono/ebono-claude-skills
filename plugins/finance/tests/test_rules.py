@@ -442,3 +442,9 @@ def test_price_remarks_biggest_first_and_rounding_folded():
     assert price[0].startswith("Price on Big:")
     assert "3 line(s) differ by rounding only (≤0.1% each, ₹" in price[1]
     assert not any(x.startswith("Price on L") for x in r["remarks"])
+
+
+def test_igst_line_exported_with_zero_cgst_sgst_uses_total_minus_subtotal():
+    b = bl()
+    b["cgst"] = b["sgst"] = 0.0
+    assert run(bill=mk_bill([b]))["result"] == "All Pass"

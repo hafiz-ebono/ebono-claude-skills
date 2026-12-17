@@ -124,9 +124,8 @@ def _inv_total(ls: list[dict]):
 
 
 def _bill_tax(b: dict) -> float:
-    if b["cgst"] is not None or b["sgst"] is not None:
-        return _n(b["cgst"]) + _n(b["sgst"])
-    return b["total"] - b["subtotal"]
+    # IGST lines export CGST/SGST as 0 (not blank), so 0 also falls back to total - subtotal
+    return (_n(b["cgst"]) + _n(b["sgst"])) or b["total"] - b["subtotal"]
 
 
 def _row(product, bq, iq, bu, iu, btax, itax, b, ls):
