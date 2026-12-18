@@ -142,7 +142,7 @@ def _row(product, bq, iq, bu, iu, btax, itax, b, ls):
 
 def _r2(x: float) -> float:
     # finance compares unit prices after rounding to 2 decimals, half up like Excel
-    return float(Decimal(str(x)).quantize(Decimal("0.01"), ROUND_HALF_UP))
+    return float(Decimal(f"{x:.6f}").quantize(Decimal("0.01"), ROUND_HALF_UP))
 
 
 def _lines(n: int) -> str:
@@ -208,7 +208,7 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
             btax = _bill_tax(b)
             gap = abs(_r2(iu) - _r2(bu)) * bq
             if tax_known:
-                gap += abs(_r2(itax / iq) - _r2(btax / bq)) * bq
+                gap += _r2(abs(itax / iq - btax / bq)) * bq
             if gap > TOL:
                 differs = True
                 pct = gap / b["total"] * 100 if b["total"] else 100.0

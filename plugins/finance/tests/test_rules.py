@@ -443,3 +443,13 @@ def test_igst_line_exported_with_zero_cgst_sgst_uses_total_minus_subtotal():
     b = bl()
     b["cgst"] = b["sgst"] = 0.0
     assert run(bill=mk_bill([b]))["result"] == "All Pass"
+
+
+def test_unit_rounding_half_up_despite_float_noise():
+    from rules import _r2
+    assert _r2(6633.9 / 1620) == 4.10 and _r2(4.105) == 4.11
+
+
+def test_one_paisa_line_tax_gap_not_flagged():
+    bill = mk_bill([bl(qty=1620, price=4.10, rate=5)])
+    assert reconcile(bill, mk_ext([il(qty=1620, price=4.10, rate=5, tax=332.11)]))["result"] == "All Pass"

@@ -5,6 +5,7 @@ import openpyxl
 from openpyxl.styles import Alignment, Font
 
 from export import tax_rate
+from rules import _r2
 
 RESULT_COLS = [
     "Site ID", "Partner", "Vendor Category", "Origin", "Reference", "Invoice/Bill Date",
@@ -25,6 +26,10 @@ DISC_HEADERS = HEAD + [
 
 def _round(v, nd):
     return None if v is None else round(v, nd)
+
+
+def _unit(v):
+    return None if v is None else _r2(v)
 
 
 def _diff(inv, bill, nd):
@@ -94,8 +99,8 @@ def write_output(input_path: Path, bills: list[dict], results: list[dict], out_p
             _put(disc, disc.max_row + 1, [
                 *head, l["product"],
                 l["bill_qty"], l["inv_qty"], _diff(l["inv_qty"], l["bill_qty"], 4),
-                _round(l["bill_unit"], 2), _round(l["inv_unit"], 2),
-                _diff(_round(l["inv_unit"], 2), _round(l["bill_unit"], 2), 2),
+                _unit(l["bill_unit"]), _unit(l["inv_unit"]),
+                _diff(_unit(l["inv_unit"]), _unit(l["bill_unit"]), 2),
                 l["bill_taxes"], l["inv_taxes"], _taxes_diff(l["inv_taxes"], l["bill_taxes"]),
                 _round(l["cgst"], 2), _round(l["sgst"], 2),
                 _round(l["bill_subtotal"], 2), _round(l["inv_subtotal"], 2),
