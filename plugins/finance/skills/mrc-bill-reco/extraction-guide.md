@@ -79,7 +79,7 @@ One entry per printed invoice line, in printed order. Free items and qty-0 rows 
 
 ## 6. Notes
 
-`notes` is a list of short strings, shown to the finance team. Add one for each of:
+`notes` is a list of short strings for review in `work/`; they are not copied into the report. Add one for each of:
 - pack size differs from the Odoo product name (`"pack 450g on invoice vs 400g in Odoo"`);
 - ship-to address differs from the bill's site (`"ship-to Sampleville Warehouse, bill site SITE-01"`);
 - a stamp, fold or glare hides a cell (`"stamp covers line 3 rate"`);
