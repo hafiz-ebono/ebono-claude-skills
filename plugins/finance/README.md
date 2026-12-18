@@ -13,7 +13,7 @@ flowchart LR
 
 ### Set up once (Claude Desktop)
 1. **Install** — sidebar **Plugins** → **Add → Add marketplace** → `hafiz-ebono/ebono-claude-skills` → install **finance**.
-2. **Allow downloads** — **Settings → Capabilities** → turn on *Use the internet while making files* → **Allowed websites → Manage** → add `services.ebono.com`.
+2. **Allow downloads** — **Settings → Capabilities** → turn on *Use the internet while making files* → **Allowed websites → Manage** → add `services.ebono.com`, then quit and reopen Claude.
 3. **Folder** — create `MRC Bill Reco` with an `input` folder inside (e.g. on Desktop). `output` is created on the first run.
 4. **Task** — **Your library → Scheduled → New**:
    - **Name:** `MRC Bill Reco`
@@ -46,6 +46,7 @@ A bill can have several results. **Remarks** is a short summary (e.g. "Qty diffe
 Automatic with auto-sync. Otherwise **Check for updates** on the plugin.
 
 ### Problems
-- **Can't download PDFs** → allow `services.ebono.com`, run again.
+- **"Skill isn't on this account"** → the finance plugin isn't installed in Claude Desktop (installing it in Claude Code doesn't count). Do step 1 of *Set up once*.
+- **Can't download PDFs** → add `services.ebono.com` in *Allowed websites* (step 2), quit and reopen Claude, run again.
 - **Stopped half-way** → run again; it continues.
 - **"No exports in input/"** → put the `.xlsx` in `input`.
