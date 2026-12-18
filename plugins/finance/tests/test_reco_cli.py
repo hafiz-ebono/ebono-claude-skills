@@ -305,3 +305,42 @@ def test_page_images_error_is_warning(tmp_path, calls, monkeypatch):
     t = reco.prepare(tmp_path)["inputs"][0]["todo"]
     assert len(t) == 1 and t[0]["images"] == []
     assert t[0]["warnings"] == ["page 1 images not extractable"]
+
+
+class _Resp:
+    def __init__(self, data=b"%PDF-1.7"):
+        self.data = data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, n=-1):
+        d, self.data = self.data, b""
+        return d
+
+
+def test_fetch_pdf_sends_named_user_agent(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(reco.urllib.request, "urlopen", lambda req, timeout: (sent.append(req), _Resp())[1])
+    reco.fetch_pdf("https://h/x.pdf", tmp_path / "x.pdf")
+    assert sent[0].get_header("User-agent").startswith("mrc-bill-reco")
+    assert (tmp_path / "x.pdf").read_bytes() == b"%PDF-1.7"
+
+
+def test_fetch_pdf_4xx_reports_status_and_body_without_retry(tmp_path, monkeypatch):
+    import io
+    import urllib.error
+
+    calls = []
+
+    def deny(req, timeout):
+        calls.append(req)
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, io.BytesIO(b"error code: 1010\n"))
+
+    monkeypatch.setattr(reco.urllib.request, "urlopen", deny)
+    with pytest.raises(RuntimeError, match=r"HTTP 403 from h: error code: 1010"):
+        reco.fetch_pdf("https://h/x.pdf", tmp_path / "x.pdf")
+    assert len(calls) == 1

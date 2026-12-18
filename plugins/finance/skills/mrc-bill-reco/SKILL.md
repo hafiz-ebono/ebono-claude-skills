@@ -46,7 +46,9 @@ Every CLI call prints one JSON object on stdout; read it.
    `already_done` lists exports that already have a report in `output/` (same file content);
    they are skipped.
 4. Network check: if any input has `network_blocked: true`, tell the user Claude couldn't
-   download any invoice PDF (allow `services.ebono.com` in network settings) and stop.
+   download any invoice PDF, quote the first bill's `download_error` from `bills.json`, and stop.
+   A host-not-found or proxy/connection error usually means `services.ebono.com` is not in the
+   allowed websites; an `HTTP 4xx` with a server message means the server refused the request.
    Do not finalize. Nothing to delete: the next prepare retries failed downloads.
    Otherwise carry on; finalize marks bills with a `download_error` Invoice PDF Non readable.
 
