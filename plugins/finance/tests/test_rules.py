@@ -159,7 +159,7 @@ def test_qty_only_no_price_label():
     ext = mk_ext([il(qty=880)])
     r = reconcile(bill, ext)
     assert r["result"] == "Quantity Issue"
-    assert "Qty 880 vs 1000 on Widget (value impact ₹-12,000.00)" in r["remarks"]
+    assert "Qty differs on 1 line (value ₹-12,000.00)" in r["remarks"]
     assert len(r["line_rows"]) == 1
 
 
@@ -168,8 +168,8 @@ def test_missing_and_extra_lines_are_qty_issue():
     ext = mk_ext([il("A", bill_line=0), il("C", bill_line=None)])
     r = reconcile(bill, ext)
     assert r["result"] == "Quantity Issue"
-    assert "B not on invoice" in r["remarks"]
-    assert "Extra invoice line: C" in r["remarks"]
+    assert "1 line of the bill not on invoice" in r["remarks"]
+    assert "1 line on invoice not on bill" in r["remarks"]
     rows = {x["product"]: x for x in r["line_rows"]}
     assert rows["B"]["inv_qty"] is None and rows["C"]["bill_qty"] is None
 
@@ -182,7 +182,7 @@ def test_zero_qty_invoice_lines_ignored():
 def test_all_zero_qty_mapped_means_unmatched():
     r = run(ext=mk_ext([il(qty=0, price=0)]))
     assert r["result"] == "Quantity Issue"
-    assert "Widget not on invoice" in r["remarks"]
+    assert "1 line of the bill not on invoice" in r["remarks"]
 
 
 def test_split_sku_lines_summed():
@@ -205,14 +205,14 @@ def test_one_line_over_2pct_is_major():
     ext = mk_ext([il("Big", qty=1000, bill_line=0), il("Small", qty=100, price=44.23, bill_line=1)])
     r = reconcile(bill, ext)
     assert r["result"] == "Major Price Issue"
-    assert any(x.startswith("Price on Small: ₹44.23 vs ₹32.46 per unit") for x in r["remarks"])
+    assert "Price differs on 1 line (gap ₹1,389.00, up to 36.26%)" in r["remarks"]
 
 
 def test_gst_rate_mismatch_is_major():
     bill = mk_bill([bl(rate=5)])
     r = reconcile(bill, mk_ext([il(rate=18, tax=503)]))
     assert r["result"] == "Major Price Issue"
-    assert "GST 18% vs 5% on Widget" in r["remarks"]
+    assert "GST rate differs on 1 line" in r["remarks"]
 
 
 def test_multi_label_order():
@@ -242,8 +242,7 @@ def test_tds_remark_and_notes():
     bill = mk_bill(total=11800 - 10)
     r = reconcile(bill, mk_ext(notes=["stamp smudged"]))
     assert r["result"] == "All Pass"
-    assert any("TDS ₹10.00" in x for x in r["remarks"])
-    assert "Note: stamp smudged" in r["remarks"]
+    assert r["remarks"] == []
 
 
 def test_numeric_reference_and_po_do_not_crash():
@@ -262,7 +261,7 @@ def test_null_taxable_not_false_major():
     ln["total"] = None
     r = run(ext=mk_ext([ln], subtotal=None, grand_total=None))
     assert r["result"] == "All Pass"
-    assert "Taxable not legible for Widget, price not checked" in r["remarks"]
+    assert "1 line not legible, not fully checked" in r["remarks"]
 
 
 @pytest.mark.parametrize("src", [None, "bogus"])
@@ -290,7 +289,7 @@ def test_null_line_tax_not_compared():
     ext = mk_ext([_no_tax_line()], tax_total=1800, grand_total=11800)
     r = run(ext=ext)
     assert r["result"] == "All Pass"
-    assert "Line tax not printed on invoice for 1 line(s); line tax not compared" in r["remarks"]
+    assert r["remarks"] == []
 
 
 def test_null_line_tax_price_still_checked():
@@ -304,7 +303,7 @@ def test_null_line_tax_rate_mismatch_major():
     ext = mk_ext([_no_tax_line(rate=5)], tax_total=1800, grand_total=11800)
     r = run(ext=ext)
     assert r["result"] == "Major Price Issue"
-    assert "GST 5% vs 18% on Widget" in r["remarks"]
+    assert "GST rate differs on 1 line" in r["remarks"]
 
 
 def test_seller_token_subset_passes():
@@ -320,27 +319,26 @@ def test_tax_not_printed_remark_once_per_bill():
     bill = mk_bill([bl("A"), bl("B")])
     ext = mk_ext([_no_tax_line(desc="A", bill_line=0), _no_tax_line(desc="B", bill_line=1)],
                  tax_total=3600, grand_total=23600)
-    rem = reconcile(bill, ext)["remarks"]
-    assert [x for x in rem if "Line tax not printed" in x] == [
-        "Line tax not printed on invoice for 2 line(s); line tax not compared"]
+    assert reconcile(bill, ext)["remarks"] == []
 
 
-def test_price_remark_uses_4dp_when_equal_at_2dp():
-    bill = mk_bill([bl(qty=1000, price=4.18)])
-    ext = mk_ext([il(qty=1000, price=4.1849, bill_line=0)])
-    rem = [x for x in reconcile(bill, ext)["remarks"] if x.startswith("Price on")]
-    assert rem and "₹4.1849 vs ₹4.1800" in rem[0]
+def test_unit_price_rounded_to_2dp_before_compare():
+    bill = mk_bill([bl(qty=1620, price=4.10)])
+    r = reconcile(bill, mk_ext([il(qty=1620, price=4.0952, bill_line=0)]))
+    assert r["result"] == "All Pass" and r["line_rows"] == []
+    r = reconcile(bill, mk_ext([il(qty=1620, price=4.0949, bill_line=0)]))
+    assert r["result"] == "Minor Price Issue"
 
 
 def test_totals_remark_format():
-    ext = mk_ext(grand_total=11799.72)
-    assert "Invoice total ₹11,799.72 vs bill ₹11,800.00 (₹-0.28, -0.00%)" in run(ext=ext)["remarks"]
+    assert run(ext=mk_ext(grand_total=11799.72))["remarks"] == []
+    assert "Invoice total ₹-100.00 vs bill (-0.85%)" in run(ext=mk_ext(grand_total=11700))["remarks"]
 
 
 def test_mapped_qty_sum_not_positive_is_unmatched():
     r = run(ext=mk_ext([il(qty=5), il(qty=-5)]))
     assert r["result"] == "Quantity Issue"
-    assert "Widget not on invoice" in r["remarks"]
+    assert "1 line of the bill not on invoice" in r["remarks"]
 
 
 @pytest.mark.parametrize("ref", [None, "", "  "])
@@ -355,9 +353,8 @@ def test_qty_differs_amounts_match_is_units_not_price():
     bill = mk_bill([bl(qty=120, price=18)])
     r = reconcile(bill, mk_ext([il(qty=5, price=432)]))
     assert r["result"] == "Quantity Issue"
-    assert ("Qty 5 vs 120 on Widget but amounts match — units likely differ "
-            "(e.g. cases vs pieces), check") in r["remarks"]
-    assert not any(x.startswith("Price on") for x in r["remarks"])
+    assert "Qty differs on 1 line but amounts match (units, check)" in r["remarks"]
+    assert not any(x.startswith("Price") for x in r["remarks"])
 
 
 def _unknown_rate_tax_line():
@@ -369,14 +366,14 @@ def _unknown_rate_tax_line():
 def test_null_rate_and_tax_total_at_5pct_vs_18pct_bill_is_major():
     r = run(ext=mk_ext([_unknown_rate_tax_line()], tax_total=500, grand_total=10500))
     assert r["result"] == "Major Price Issue"
-    assert "GST rate not legible for Widget, not checked" in r["remarks"]
-    assert "Invoice tax total ₹500.00 vs bill ₹1,800.00 (gap ₹1,300.00, 11.02%)" in r["remarks"]
+    assert "1 line not legible, not fully checked" in r["remarks"]
+    assert "Tax total ₹-1,300.00 vs bill (11.02%)" in r["remarks"]
 
 
 def test_null_rate_and_tax_total_matches_no_label():
     r = run(ext=mk_ext([_unknown_rate_tax_line()], tax_total=1800, grand_total=11800))
     assert r["result"] == "All Pass"
-    assert "GST rate not legible for Widget, not checked" in r["remarks"]
+    assert "1 line not legible, not fully checked" in r["remarks"]
 
 
 def test_null_rate_and_null_tax_total_remark():
@@ -400,7 +397,7 @@ def test_unit_mismatch_gst_diff_remark_only():
     bill = mk_bill([bl(qty=120, price=18, rate=5)])
     r = reconcile(bill, mk_ext([il(qty=5, price=432, rate=18)]))
     assert r["result"] == "Quantity Issue"
-    assert "GST 18% vs 5% on Widget" in r["remarks"]
+    assert "GST rate differs on 1 line" in r["remarks"]
 
 
 def _null_rate_line(desc, bill_line):
@@ -413,13 +410,13 @@ def test_tax_total_gap_no_label_when_bill_line_missing():
     bill = mk_bill([bl("A"), bl("B")])
     r = reconcile(bill, mk_ext([_null_rate_line("A", 0)]))
     assert r["result"] == "Quantity Issue"
-    assert any(x.startswith("Invoice tax total ₹") for x in r["remarks"])
+    assert any(x.startswith("Tax total ₹") for x in r["remarks"])
 
 
 def test_tax_total_gap_no_label_with_extra_line():
     r = run(ext=mk_ext([_null_rate_line("Widget", 0), il("Extra", bill_line=None)]))
     assert r["result"] == "Quantity Issue"
-    assert any(x.startswith("Invoice tax total ₹") for x in r["remarks"])
+    assert any(x.startswith("Tax total ₹") for x in r["remarks"])
 
 
 def test_tax_total_gap_no_label_when_qty_differs():
@@ -428,23 +425,31 @@ def test_tax_total_gap_no_label_when_qty_differs():
     ln.update(qty_pcs=120, taxable=12000.0, tax_amount=None, total=None)
     r = reconcile(bill, mk_ext([ln], tax_total=2160.0))
     assert r["result"] == "Quantity Issue"
-    assert any(x.startswith("Invoice tax total ₹") for x in r["remarks"])
+    assert any(x.startswith("Tax total ₹") for x in r["remarks"])
 
 
-def test_price_remarks_biggest_first_and_rounding_folded():
+def test_price_remarks_summarised_in_one_line():
     lines = [bl(f"L{i}", qty=1000, price=10.0) for i in range(3)] + [bl("Big", qty=100, price=30.0)]
     bill = mk_bill(lines)
-    ext = mk_ext([il(f"L{i}", qty=1000, price=10.005, bill_line=i) for i in range(3)]
+    ext = mk_ext([il(f"L{i}", qty=1000, price=10.004, bill_line=i) for i in range(3)]
                  + [il("Big", qty=100, price=40.0, bill_line=3)])
     r = reconcile(bill, ext)
     assert r["result"] == "Major Price Issue"
-    price = [x for x in r["remarks"] if x.startswith(("Price on", "3 line"))]
-    assert price[0].startswith("Price on Big:")
-    assert "3 line(s) differ by rounding only (≤0.1% each, ₹" in price[1]
-    assert not any(x.startswith("Price on L") for x in r["remarks"])
+    assert [x for x in r["remarks"] if x.startswith("Price")] == [
+        "Price differs on 1 line (gap ₹1,180.00, up to 33.33%)"]
 
 
 def test_igst_line_exported_with_zero_cgst_sgst_uses_total_minus_subtotal():
     b = bl()
     b["cgst"] = b["sgst"] = 0.0
     assert run(bill=mk_bill([b]))["result"] == "All Pass"
+
+
+def test_unit_rounding_half_up_despite_float_noise():
+    from rules import _r2
+    assert _r2(6633.9 / 1620) == 4.10 and _r2(4.105) == 4.11
+
+
+def test_one_paisa_line_tax_gap_not_flagged():
+    bill = mk_bill([bl(qty=1620, price=4.10, rate=5)])
+    assert reconcile(bill, mk_ext([il(qty=1620, price=4.10, rate=5, tax=332.11)]))["result"] == "All Pass"

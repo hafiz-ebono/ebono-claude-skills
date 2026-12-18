@@ -5,12 +5,13 @@ import openpyxl
 from openpyxl.styles import Alignment, Font
 
 from export import tax_rate
+from rules import _r2
 
-HEAD = [
+RESULT_COLS = [
     "Site ID", "Partner", "Vendor Category", "Origin", "Reference", "Invoice/Bill Date",
-    "Invoice PDF URL",
+    "Invoice PDF URL", "Untaxed Amount Signed", "Tax", "Total",
 ]
-RESULT_COLS = HEAD + ["Untaxed Amount Signed", "Tax", "Total"]
+HEAD = ["Origin", "Reference", "Invoice/Bill Date", "Invoice PDF URL"]
 DATE_FMT = "DD-MM-YYYY"
 _FORMULA = ("=", "+", "-", "@")
 DISC_HEADERS = HEAD + [
@@ -25,6 +26,10 @@ DISC_HEADERS = HEAD + [
 
 def _round(v, nd):
     return None if v is None else round(v, nd)
+
+
+def _unit(v):
+    return None if v is None else _r2(v)
 
 
 def _diff(inv, bill, nd):
@@ -87,15 +92,15 @@ def write_output(input_path: Path, bills: list[dict], results: list[dict], out_p
     _put(disc, 1, DISC_HEADERS)
 
     for bill, r in zip(bills, results):
-        _put(res, res.max_row + 1, [*original(bill, RESULT_COLS), r["result"], "\n".join(r["remarks"])])
+        _put(res, res.max_row + 1, [*original(bill, RESULT_COLS), r["result"], "; ".join(r["remarks"])])
         res.cell(res.max_row, 12).alignment = Alignment(wrap_text=True, vertical="top")
         head = original(bill, HEAD)
         for l in r["line_rows"]:
             _put(disc, disc.max_row + 1, [
                 *head, l["product"],
                 l["bill_qty"], l["inv_qty"], _diff(l["inv_qty"], l["bill_qty"], 4),
-                _round(l["bill_unit"], 4), _round(l["inv_unit"], 4),
-                _diff(l["inv_unit"], l["bill_unit"], 4),
+                _unit(l["bill_unit"]), _unit(l["inv_unit"]),
+                _diff(_unit(l["inv_unit"]), _unit(l["bill_unit"]), 2),
                 l["bill_taxes"], l["inv_taxes"], _taxes_diff(l["inv_taxes"], l["bill_taxes"]),
                 _round(l["cgst"], 2), _round(l["sgst"], 2),
                 _round(l["bill_subtotal"], 2), _round(l["inv_subtotal"], 2),

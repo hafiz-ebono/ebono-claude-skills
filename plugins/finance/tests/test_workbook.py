@@ -35,7 +35,7 @@ def test_three_sheets_and_rows(tmp_path):
     assert [c.value for c in r[1]][:3] == ["Site ID", "Partner", "Vendor Category"]
     assert r["K2"].value == "All Pass"
     assert r["K3"].value == "Quantity Issue"
-    assert r["L3"].value == "r1\nr2"
+    assert r["L3"].value == "r1; r2"
     assert r["H2"].value == -100.0
     assert r["F2"].value == datetime(2026, 12, 10)
     assert r["F2"].number_format == "DD-MM-YYYY"
@@ -47,8 +47,9 @@ def test_three_sheets_and_rows(tmp_path):
     h = {c.value: c.column for c in d[1]}
     assert d.cell(2, h["Reference"]).value == "INV-2"
     assert d.cell(2, h["Quantity Difference"]).value == 3
-    assert d.cell(2, h["Vendor Invoice Unit Price"]).value == 10.1235
-    assert d.cell(2, h["Unit Price Difference"]).value == 0.1235
+    assert d.cell(2, h["Vendor Invoice Unit Price"]).value == 10.12
+    assert d.cell(2, h["Unit Price Difference"]).value == 0.12
+    assert not {"Site ID", "Partner", "Vendor Category"} & set(h)
     assert d.cell(2, h["Vendor Invoice Subtotal"]).value is None
     assert d.cell(2, h["Subtotal Difference"]).value is None
     assert d.cell(2, h["Vendor Invoice Taxes"]).value == "18%"
@@ -84,4 +85,5 @@ def test_formula_like_text_written_as_text(tmp_path):
 def test_cgst_rounded(tmp_path):
     test_three_sheets_and_rows(tmp_path)
     d = openpyxl.load_workbook(tmp_path / "out.xlsx")["line items discrepencies"]
-    assert d["R2"].value == 860.8
+    h = {c.value: c.column for c in d[1]}
+    assert d.cell(2, h["Invoice lines/CGST"]).value == 860.8
