@@ -35,7 +35,7 @@ def test_three_sheets_and_rows(tmp_path):
     assert [c.value for c in r[1]][:3] == ["Site ID", "Partner", "Vendor Category"]
     assert r["K2"].value == "All Pass"
     assert r["K3"].value == "Quantity Issue"
-    assert r["L3"].value == "r1\nr2"
+    assert r["L3"].value == "r1; r2"
     assert r["H2"].value == -100.0
     assert r["F2"].value == datetime(2026, 12, 10)
     assert r["F2"].number_format == "DD-MM-YYYY"

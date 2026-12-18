@@ -92,7 +92,7 @@ def write_output(input_path: Path, bills: list[dict], results: list[dict], out_p
     _put(disc, 1, DISC_HEADERS)
 
     for bill, r in zip(bills, results):
-        _put(res, res.max_row + 1, [*original(bill, RESULT_COLS), r["result"], "\n".join(r["remarks"])])
+        _put(res, res.max_row + 1, [*original(bill, RESULT_COLS), r["result"], "; ".join(r["remarks"])])
         res.cell(res.max_row, 12).alignment = Alignment(wrap_text=True, vertical="top")
         head = original(bill, HEAD)
         for l in r["line_rows"]:
