@@ -4,6 +4,7 @@ import json
 import shutil
 import sys
 import time
+import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 from datetime import datetime
@@ -19,18 +20,28 @@ class Fail(Exception):
         self.payload, self.code = payload, code
 
 
+UA = "mrc-bill-reco (+https://github.com/hafiz-ebono/ebono-claude-skills)"
+
+
 def fetch_pdf(url: str, dest: Path) -> None:
     if urlparse(url).scheme not in ("http", "https"):
         raise ValueError(f"unsupported URL scheme: {url[:40]!r}")
+    # Cloudflare answers Python's default User-Agent with 403 "error code: 1010" from Claude's cloud workspace
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
     last = None
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(url, timeout=60) as r, open(dest, "wb") as f:
+            with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
                 shutil.copyfileobj(r, f)
             return
+        except urllib.error.HTTPError as e:
+            body = e.read(200).decode("utf-8", "replace").strip()
+            last = RuntimeError(f"HTTP {e.code} from {urlparse(url).netloc}: {body or e.reason}")
+            if e.code < 500:
+                break
         except Exception as e:
             last = e
-            time.sleep(attempt)
+        time.sleep(attempt)
     raise last
 
 
