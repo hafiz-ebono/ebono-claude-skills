@@ -104,6 +104,9 @@ def _taxable(l: dict):
         return float(l["taxable"])
     if l.get("total") is not None and l.get("tax_amount") is not None:
         return float(l["total"]) - float(l["tax_amount"])
+    # some invoices print only GST % and total incl. GST per line
+    if l.get("total") is not None and l.get("tax_rate_pct") is not None:
+        return float(l["total"]) / (1 + float(l["tax_rate_pct"]) / 100)
     return None
 
 
@@ -189,7 +192,9 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         iu = sum(takes) / iq if known else None
         irate = ls[0].get("tax_rate_pct")
         rate_unknown = any(l.get("tax_rate_pct") is None for l in ls)
-        tax_unknown = tax_unknown or rate_unknown or not tax_known
+        # tax worked out from GST % alone is not printed tax: still check the printed tax total
+        rate_only = any(l.get("taxable") is None and l.get("tax_amount") is None for l in ls)
+        tax_unknown = tax_unknown or rate_unknown or not tax_known or rate_only
         differs = False
         qty_differs = abs(iq - bq) > 0.001
         units = qty_differs and known and abs(sum(takes) - b["subtotal"]) <= TOL

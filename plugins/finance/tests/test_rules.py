@@ -453,3 +453,35 @@ def test_unit_rounding_half_up_despite_float_noise():
 def test_one_paisa_line_tax_gap_not_flagged():
     bill = mk_bill([bl(qty=1620, price=4.10, rate=5)])
     assert reconcile(bill, mk_ext([il(qty=1620, price=4.10, rate=5, tax=332.11)]))["result"] == "All Pass"
+
+
+def _total_and_rate_only(ln):
+    # invoice prints only GST % and total incl. GST per line (no taxable, no tax amount)
+    ln["taxable"] = ln["tax_amount"] = None
+    return ln
+
+
+def test_taxable_derived_from_total_and_rate():
+    # invoice total ₹10,450 incl. 5% vs bill ₹10,500: taxable 10450/1.05 = 9952.38
+    ln = _total_and_rate_only(il(rate=5))
+    ln["total"] = 10450.0
+    r = run(mk_bill([bl(rate=5)]), mk_ext([ln], subtotal=9952.38, tax_total=497.62, grand_total=10450))
+    assert not any("not legible" in x for x in r["remarks"])
+    assert "Price differs on 1 line (gap ₹50.00, up to 0.48%)" in r["remarks"]
+    assert r["result"] == "Minor Price Issue"
+    row, = r["line_rows"]
+    assert row["inv_unit"] == pytest.approx(10450 / 1.05 / 100)
+    assert row["inv_subtotal"] == pytest.approx(9952.38, abs=0.01)
+    assert row["inv_total"] == pytest.approx(10450)
+
+
+def test_total_and_rate_only_matching_is_all_pass():
+    r = run(ext=mk_ext([_total_and_rate_only(il())], subtotal=10000, tax_total=1800))
+    assert r["result"] == "All Pass"
+    assert r["remarks"] == []
+
+
+def test_total_and_rate_only_still_checks_printed_tax_total():
+    r = run(ext=mk_ext([_total_and_rate_only(il())], tax_total=2000, grand_total=11800))
+    assert "Tax total ₹+200.00 vs bill (1.69%)" in r["remarks"]
+    assert r["result"] == "Minor Price Issue"
