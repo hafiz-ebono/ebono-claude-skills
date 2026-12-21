@@ -104,6 +104,9 @@ def _taxable(l: dict):
         return float(l["taxable"])
     if l.get("total") is not None and l.get("tax_amount") is not None:
         return float(l["total"]) - float(l["tax_amount"])
+    # some invoices print only GST % and total incl. GST per line
+    if l.get("total") is not None and l.get("tax_rate_pct") is not None:
+        return float(l["total"]) / (1 + float(l["tax_rate_pct"]) / 100)
     return None
 
 

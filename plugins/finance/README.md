@@ -40,7 +40,7 @@ Exports stay in `input`. **An export with a report in `output` is done** and is 
 | **Precheck Failed** | Invoice no, date, vendor, billed-to (Ebono / Savomart) or PO doesn't match | Check with stakeholder |
 | **Invoice PDF Non readable** | Page missing, blurry or download failed | Get a clear PDF, run again |
 
-A bill can have several results. **Remarks** is a short summary (e.g. "Qty differs on 1 line"); each differing line is on the **line items discrepencies** sheet. Unit prices are compared after rounding to 2 decimals, and gaps of ₹1 or less are ignored.
+A bill can have several results. **Remarks** is a short summary (e.g. "Qty differs on 1 line"); each differing line is on the **line items discrepencies** sheet. Unit prices are compared after rounding to 2 decimals, and gaps of ₹1 or less are ignored. If an invoice prints only GST % and the total incl. GST per line (no taxable amount), the taxable amount is worked out as total ÷ (1 + GST %), so those lines are still price-checked.
 
 ### Updates
 Automatic with auto-sync. Otherwise **Check for updates** on the plugin.
