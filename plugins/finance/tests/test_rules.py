@@ -476,6 +476,12 @@ def test_taxable_derived_from_total_and_rate():
 
 
 def test_total_and_rate_only_matching_is_all_pass():
-    r = run(ext=mk_ext([_total_and_rate_only(il())]))
+    r = run(ext=mk_ext([_total_and_rate_only(il())], subtotal=10000, tax_total=1800))
     assert r["result"] == "All Pass"
     assert r["remarks"] == []
+
+
+def test_total_and_rate_only_still_checks_printed_tax_total():
+    r = run(ext=mk_ext([_total_and_rate_only(il())], tax_total=2000, grand_total=11800))
+    assert "Tax total ₹+200.00 vs bill (1.69%)" in r["remarks"]
+    assert r["result"] == "Minor Price Issue"
