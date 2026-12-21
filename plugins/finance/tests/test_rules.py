@@ -485,3 +485,34 @@ def test_total_and_rate_only_still_checks_printed_tax_total():
     r = run(ext=mk_ext([_total_and_rate_only(il())], tax_total=2000, grand_total=11800))
     assert "Tax total ₹+200.00 vs bill (1.69%)" in r["remarks"]
     assert r["result"] == "Minor Price Issue"
+
+
+def test_rate_only_invoice_full_bill_regression():
+    # Shape of a real case (anonymised): every invoice line prints only GST % and total incl. GST,
+    # one bill line is split over two invoice lines, PO not on invoice, and line price gaps cancel
+    # out at header level -- so only the per-line check can catch them. Used to give
+    # "4 lines not legible, not fully checked" with no discrepancy rows.
+    bill = mk_bill([bl("A", 100, 10, rate=5), bl("B", 50, 20, rate=5),
+                    bl("C", 10, 100, rate=5), bl("D", 20, 50, rate=5)])
+
+    def inv(desc, qty, total, bill_line):
+        ln = _total_and_rate_only(il(desc, qty, rate=5, bill_line=bill_line))
+        ln["total"] = total
+        return ln
+
+    lines = [inv("A", 100, 1050.00, 0),
+             inv("B", 30, 630.00, 1), inv("B", 20, 420.00, 1),   # split line, matches
+             inv("C", 10, 1039.50, 2),                            # ₹10.50 under
+             inv("D", 20, 1060.50, 3)]                            # ₹10.50 over
+    r = run(bill, mk_ext(lines, po_no=None, po_source="absent",
+                         subtotal=4000, tax_total=200, grand_total=4200))
+
+    assert r["result"] == "Precheck Failed; Minor Price Issue"
+    assert not any("not legible" in x for x in r["remarks"])
+    assert "PO not mentioned on invoice" in r["remarks"]
+    assert any(x.startswith("Price differs on 2 lines") for x in r["remarks"])
+    assert not any(x.startswith(("Qty", "Tax total", "Invoice total")) for x in r["remarks"])
+    assert [row["product"] for row in r["line_rows"]] == ["C", "D"]
+    c, d = r["line_rows"]
+    assert c["inv_unit"] == pytest.approx(99.0) and c["inv_subtotal"] == pytest.approx(990.0)
+    assert d["inv_unit"] == pytest.approx(50.5) and d["inv_total"] == pytest.approx(1060.50)
