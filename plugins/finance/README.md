@@ -44,6 +44,8 @@ A bill can have several results. **Remarks** is a short summary (e.g. "Qty diffe
 
 Invoices that bill in boxes or strips (e.g. 60 boxes where the bill has 1,200 pcs) show as **Qty in packs (pack size inferred, check)** when the bill qty is a whole multiple of the invoice qty and the amount is within 25% of the bill. Those lines are still price-checked per piece, so a price gap isn't hidden. A genuine short supply (e.g. half delivered) still shows as "Qty differs".
 
+Lines the warehouse marks by hand as returned / not received: if the bill still charges for them, the remark says **"N lines of the bill marked returned on invoice"** (Quantity Issue). If the bill already leaves them out, the remark **"N lines on invoice marked returned, not billed"** explains the invoice-total gap, with no label. Free items on the invoice that aren't on the bill show as "on invoice not on bill".
+
 ### Updates
 Automatic with auto-sync. Otherwise **Check for updates** on the plugin.
 

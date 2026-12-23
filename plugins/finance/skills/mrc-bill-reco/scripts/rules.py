@@ -174,6 +174,7 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
     groups = {i: [] for i in range(len(bill["lines"]))}
     extras = []
     returned = set()  # bill lines whose goods the invoice marks as returned in full
+    returned_unbilled = 0  # returned goods the bill rightly leaves out: remark only, no label
     for l in ext["lines"]:
         if _n(l.get("qty_pcs")) == 0:
             continue
@@ -181,6 +182,8 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         if l.get("returned") is True:
             if bi in groups:
                 returned.add(bi)
+            else:
+                returned_unbilled += 1
             continue
         (groups[bi] if bi in groups else extras).append(l)
 
@@ -273,6 +276,8 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         remarks.append(f"Qty in packs on {_lines(pack_lines)} (pack size inferred, check)")
     if returned_lines:
         remarks.append(f"{_lines(returned_lines)} of the bill marked returned on invoice")
+    if returned_unbilled:
+        remarks.append(f"{_lines(returned_unbilled)} on invoice marked returned, not billed")
     if missing:
         remarks.append(f"{_lines(missing)} of the bill not on invoice")
     if extras:

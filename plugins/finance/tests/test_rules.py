@@ -571,7 +571,9 @@ def test_returned_line_still_billed_is_qty_issue():
 def test_returned_line_not_on_bill_is_ignored():
     ln = il("CHICKEN 65 MASALA", bill_line=None)
     ln["returned"] = True
-    assert run(ext=mk_ext([il(), ln], grand_total=11800))["result"] == "All Pass"
+    r = run(ext=mk_ext([il(), ln], grand_total=11800))
+    assert r["result"] == "All Pass"
+    assert r["remarks"] == ["1 line on invoice marked returned, not billed"]
 
 
 def test_returned_false_is_normal_line():
