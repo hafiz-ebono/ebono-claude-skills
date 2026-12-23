@@ -232,6 +232,8 @@ def _check(e) -> str | None:
         for k in _NUM_LINE:
             if not _num_ok(l.get(k)):
                 return f"lines[{i}].{k} must be a number or null"
+        if l.get("returned") is not None and not isinstance(l["returned"], bool):
+            return f"lines[{i}].returned must be true or false"
         b = l.get("bill_line")
         if b is not None and (not isinstance(b, int) or isinstance(b, bool)):
             return f"lines[{i}].bill_line must be an integer or null"

@@ -446,3 +446,11 @@ def test_check_counts_printed_rebates(tmp_path, calls):
     line = dict(GOOD_LINE, taxable=8897.14, tax_amount=444.86, total=9342.0)
     ext = _good_ext(lines=[line], other_adjustments=-648.0, grand_total=8694.0)
     assert _check_one(tmp_path, ext)["redo"] == []
+
+
+def test_returned_must_be_bool(tmp_path, calls):
+    make_input(tmp_path, n=1)
+    reco.prepare(tmp_path)
+    (tmp_path / "work" / "a" / "1.json").write_text(json.dumps(_good_ext(lines=[dict(GOOD_LINE, returned="yes")])))
+    out = json.loads(run("finalize", str(tmp_path)).stdout)
+    assert "returned must be true or false" in out["missing"][0]

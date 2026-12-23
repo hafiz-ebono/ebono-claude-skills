@@ -173,14 +173,19 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
 
     groups = {i: [] for i in range(len(bill["lines"]))}
     extras = []
+    returned = set()  # bill lines whose goods the invoice marks as returned in full
     for l in ext["lines"]:
         if _n(l.get("qty_pcs")) == 0:
             continue
         bi = l.get("bill_line")
+        if l.get("returned") is True:
+            if bi in groups:
+                returned.add(bi)
+            continue
         (groups[bi] if bi in groups else extras).append(l)
 
     tax_unknown = False
-    missing = units_lines = pack_lines = rate_lines = unread_lines = 0
+    missing = units_lines = pack_lines = rate_lines = unread_lines = returned_lines = 0
     qty_impact = []
     price_gaps = []
     price_major = price_minor = False
@@ -190,7 +195,10 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         bu = b["subtotal"] / bq if bq else _n(b["unit_price"])
         iq = sum(_n(l["qty_pcs"]) for l in ls)
         if not ls or iq <= 0:
-            missing += 1
+            if i in returned:
+                returned_lines += 1
+            else:
+                missing += 1
             rows.append(_row(b["product"], bq, None, bu, None, b["taxes"], None, b, []))
             continue
         takes = [_taxable(l) for l in ls]
@@ -256,13 +264,15 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
             None if rate is None else f"{float(rate):g}%", None, [l],
         ))
 
-    qty_issue = bool(missing or units_lines or pack_lines or qty_impact or extras)
+    qty_issue = bool(missing or returned_lines or units_lines or pack_lines or qty_impact or extras)
     if qty_impact:
         remarks.append(f"Qty differs on {_lines(len(qty_impact))} (value ₹{sum(qty_impact):+,.2f})")
     if units_lines:
         remarks.append(f"Qty differs on {_lines(units_lines)} but amounts match (units, check)")
     if pack_lines:
         remarks.append(f"Qty in packs on {_lines(pack_lines)} (pack size inferred, check)")
+    if returned_lines:
+        remarks.append(f"{_lines(returned_lines)} of the bill marked returned on invoice")
     if missing:
         remarks.append(f"{_lines(missing)} of the bill not on invoice")
     if extras:

@@ -58,6 +58,7 @@ python3 <skill folder>/scripts/reco.py crop <image> --out <image folder>/crop_p1
 ## 5. Lines
 
 One entry per printed invoice line, in printed order. Free items and qty-0 rows too.
+A free item keeps its printed qty (it is goods received); only rows printed with qty 0 get `qty_pcs: 0`.
 
 - `desc`: product text as printed.
 - `qty_as_printed`: qty with its unit as printed, e.g. `"5 CS"`, `"2 BAG"`, `"1.5 QTL"`.
@@ -84,6 +85,10 @@ One entry per printed invoice line, in printed order. Free items and qty-0 rows 
   - Pair by meaning (short codes, brand abbreviations, pack size), confirmed by qty/price.
   - One SKU split over two invoice lines: both get the same `bill_line`.
   - Never force a pair. An invoice line with no matching bill line gets `null`.
+- `returned`: `true` only when a hand note or stamp on the invoice says the whole line was
+  returned, rejected or not received (e.g. "5 case return to vendor", "not received"). Still
+  pair it with its bill line. Otherwise `false`. Part returns (e.g. "4 packs returned"): `false`,
+  copy the printed qty, add a note.
 
 ## 6. Notes
 
@@ -119,7 +124,8 @@ Write exactly these keys. `readable: false` needs only `readable` and
       "taxable": number | null,
       "tax_amount": number | null,
       "total": number | null,
-      "bill_line": integer | null
+      "bill_line": integer | null,
+      "returned": true | false
     }
   ],
   "subtotal": number | null,

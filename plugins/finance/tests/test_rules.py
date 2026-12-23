@@ -555,3 +555,26 @@ def test_bill_in_cases_invoice_in_pcs_is_units():
     r = reconcile(bill, mk_ext([il(qty=120, price=10.2)]))
     assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
     assert "Minor Price Issue" in r["result"]
+
+
+def test_returned_line_still_billed_is_qty_issue():
+    # New Alice B260000397: Tiger Krunch "6 case return to vendor" by hand, bill still has 1296 pcs
+    bill = mk_bill([bl("Good Day"), bl("Tiger Krunch")])
+    tk = il("TIGER KRUNCH CHOCO", bill_line=1)
+    tk["returned"] = True
+    r = reconcile(bill, mk_ext([il("Good Day"), tk]))
+    assert r["result"] == "Quantity Issue"
+    assert r["remarks"] == ["1 line of the bill marked returned on invoice"]
+    assert r["line_rows"][0]["product"] == "Tiger Krunch" and r["line_rows"][0]["inv_qty"] is None
+
+
+def test_returned_line_not_on_bill_is_ignored():
+    ln = il("CHICKEN 65 MASALA", bill_line=None)
+    ln["returned"] = True
+    assert run(ext=mk_ext([il(), ln], grand_total=11800))["result"] == "All Pass"
+
+
+def test_returned_false_is_normal_line():
+    ln = il()
+    ln["returned"] = False
+    assert run(ext=mk_ext([ln]))["result"] == "All Pass"
