@@ -51,6 +51,9 @@ python3 <skill folder>/scripts/reco.py crop <image> --out <image folder>/crop_p1
   - `illegible`: a PO number is there but can't be read with confidence. `po_no: null`.
 - Totals: `subtotal` (taxable total), `tax_total` (all GST), `round_off`, `grand_total`
   (the final payable figure). Null any you can't see.
+- `other_adjustments`: invoice-level amounts printed below the line table that change the payable
+  (rebates, schemes, credit notes, TCS, freight), as one signed number: deductions negative.
+  Copy and add the printed figures only; `null` if there are none.
 
 ## 5. Lines
 
@@ -72,6 +75,11 @@ One entry per printed invoice line, in printed order. Free items and qty-0 rows 
 - `tax_amount`: the line's GST amount: printed IGST, or printed CGST + printed SGST. Adding
   those two printed amounts is the one sum you may do. Neither printed: `null`.
 - `total`: the line's amount including tax if printed, else `null`.
+- **Row check, every line:** printed qty × printed rate must equal the line's printed amount
+  (before any discount/scheme column), to the paisa or rupee. If it doesn't, you have read part of
+  the row from the row above or below (product names often print half a row off the numbers):
+  re-crop that band of rows and pair each name with the qty, rate and amount on the same row.
+  Still not equal after re-reading: copy what is printed and add a note.
 - `bill_line`: the `idx` of the Odoo bill line this invoice line is, or `null` if none.
   - Pair by meaning (short codes, brand abbreviations, pack size), confirmed by qty/price.
   - One SKU split over two invoice lines: both get the same `bill_line`.
@@ -117,6 +125,7 @@ Write exactly these keys. `readable: false` needs only `readable` and
   "subtotal": number | null,
   "tax_total": number | null,
   "round_off": number | null,
+  "other_adjustments": number | null,
   "grand_total": number | null,
   "notes": [string]
 }

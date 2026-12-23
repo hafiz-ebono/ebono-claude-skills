@@ -439,3 +439,10 @@ def test_check_pending_and_malformed(tmp_path, calls):
 def test_check_unreadable_not_redone(tmp_path, calls):
     r = _check_one(tmp_path, {"readable": False, "unreadable_reason": "blurred"})
     assert r["ok"] == 1 and r["redo"] == []
+
+
+def test_check_counts_printed_rebates(tmp_path, calls):
+    # Surya TRC98067: line 9342.00, rebate row -648.00, net 8694.00
+    line = dict(GOOD_LINE, taxable=8897.14, tax_amount=444.86, total=9342.0)
+    ext = _good_ext(lines=[line], other_adjustments=-648.0, grand_total=8694.0)
+    assert _check_one(tmp_path, ext)["redo"] == []
