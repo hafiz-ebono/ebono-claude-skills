@@ -516,3 +516,42 @@ def test_rate_only_invoice_full_bill_regression():
     c, d = r["line_rows"]
     assert c["inv_unit"] == pytest.approx(99.0) and c["inv_subtotal"] == pytest.approx(990.0)
     assert d["inv_unit"] == pytest.approx(50.5) and d["inv_total"] == pytest.approx(1060.50)
+
+
+def test_case_qty_with_price_gap_is_units_and_price_checked():
+    # invoice prints 60 boxes of 20 at 135.71/box; bill is 300 pcs... at 28.35 (box price implies 27.14)
+    bill = mk_bill([bl("Bajji 200g", qty=300, price=28.35, rate=5)])
+    r = reconcile(bill, mk_ext([il("BAJJI MIX 200GM", qty=60, price=135.71, rate=5)]))
+    assert r["result"] == "Quantity Issue; Major Price Issue"
+    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert not any(x.startswith("Qty differs on") for x in r["remarks"])
+    assert r["remarks"][1].startswith("Price differs on 1 line (gap ₹")
+    row = r["line_rows"][0]
+    assert row["inv_qty"] == 300 and round(row["inv_unit"], 2) == 27.14
+
+
+def test_case_qty_rounding_gap_is_units_no_price():
+    # 30 boxes x 466.67 = 14000 vs bill 600 x 23.33 = 13998: ₹2 off, still the same price
+    bill = mk_bill([bl("Garam 50g", qty=600, price=23.33, rate=5)])
+    ln = il("GARAM MASALA 50GM", qty=30, price=466.67, rate=5)
+    ln["taxable"], ln["tax_amount"] = 14000.0, 700.0
+    ln["total"] = 14700.0
+    r = reconcile(bill, mk_ext([ln]))
+    assert r["result"] == "Quantity Issue"
+    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert not any(x.startswith("Price") for x in r["remarks"])
+
+
+def test_half_delivery_stays_qty_issue():
+    # whole ratio 2 but amount 50% off the bill: a short supply, not packs
+    bill = mk_bill([bl(qty=600, price=10)])
+    r = reconcile(bill, mk_ext([il(qty=300, price=10)]))
+    assert r["result"] == "Quantity Issue"
+    assert "Qty differs on 1 line (value ₹-3,000.00)" in r["remarks"]
+
+
+def test_bill_in_cases_invoice_in_pcs_is_units():
+    bill = mk_bill([bl(qty=5, price=240)])
+    r = reconcile(bill, mk_ext([il(qty=120, price=10.2)]))
+    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert "Minor Price Issue" in r["result"]

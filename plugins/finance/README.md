@@ -42,6 +42,8 @@ Exports stay in `input`. **An export with a report in `output` is done** and is 
 
 A bill can have several results. **Remarks** is a short summary (e.g. "Qty differs on 1 line"); each differing line is on the **line items discrepencies** sheet. Unit prices are compared after rounding to 2 decimals, and gaps of ₹1 or less are ignored. If an invoice prints only GST % and the total incl. GST per line (no taxable amount), the taxable amount is worked out as total ÷ (1 + GST %), so those lines are still price-checked.
 
+Invoices that bill in boxes or strips (e.g. 60 boxes where the bill has 1,200 pcs) show as **Qty in packs (pack size inferred, check)** when the bill qty is a whole multiple of the invoice qty and the amount is within 25% of the bill. Those lines are still price-checked per piece, so a price gap isn't hidden. A genuine short supply (e.g. half delivered) still shows as "Qty differs".
+
 ### Updates
 Automatic with auto-sync. Otherwise **Check for updates** on the plugin.
 

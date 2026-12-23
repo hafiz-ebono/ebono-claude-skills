@@ -4,6 +4,9 @@ from decimal import ROUND_HALF_UP, Decimal
 
 TOL = 1.0
 MAJOR_PCT = 2.0
+# invoice qty in packs: a whole-number qty ratio with the amount this close to the bill is
+# a unit difference; a real short supply at ratio >= 2 is always >= 50% off
+PACK_BAND_PCT = 25.0
 BUYER_NAMES = ("ebonoprivatelimited", "ebonopvtltd", "savomart")
 
 _STOP = {"pvt", "private", "ltd", "limited", "llp", "the"}
@@ -148,6 +151,12 @@ def _r2(x: float) -> float:
     return float(Decimal(f"{x:.6f}").quantize(Decimal("0.01"), ROUND_HALF_UP))
 
 
+def _packs(iq: float, bq: float, inv_sub: float, bill_sub: float) -> bool:
+    ratio = max(iq, bq) / min(iq, bq) if min(iq, bq) > 0 else 0
+    whole = ratio >= 2 and abs(ratio - round(ratio)) < 1e-6
+    return whole and bill_sub > 0 and abs(inv_sub - bill_sub) <= bill_sub * PACK_BAND_PCT / 100
+
+
 def _lines(n: int) -> str:
     return f"{n} line" + ("s" if n != 1 else "")
 
@@ -171,7 +180,7 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         (groups[bi] if bi in groups else extras).append(l)
 
     tax_unknown = False
-    missing = units_lines = rate_lines = unread_lines = 0
+    missing = units_lines = pack_lines = rate_lines = unread_lines = 0
     qty_impact = []
     price_gaps = []
     price_major = price_minor = False
@@ -198,9 +207,16 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
         differs = False
         qty_differs = abs(iq - bq) > 0.001
         units = qty_differs and known and abs(sum(takes) - b["subtotal"]) <= TOL
+        # packs: priced per bill unit below, since the amount may hide a real price gap
+        packs = qty_differs and known and not units and _packs(iq, bq, sum(takes), b["subtotal"])
+        if packs:
+            iq, iu = bq, sum(takes) / bq
 
         if units:
             units_lines += 1
+            differs = True
+        elif packs:
+            pack_lines += 1
             differs = True
         elif qty_differs:
             qty_impact.append((iq - bq) * bu)
@@ -240,11 +256,13 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
             None if rate is None else f"{float(rate):g}%", None, [l],
         ))
 
-    qty_issue = bool(missing or units_lines or qty_impact or extras)
+    qty_issue = bool(missing or units_lines or pack_lines or qty_impact or extras)
     if qty_impact:
         remarks.append(f"Qty differs on {_lines(len(qty_impact))} (value ₹{sum(qty_impact):+,.2f})")
     if units_lines:
         remarks.append(f"Qty differs on {_lines(units_lines)} but amounts match (units, check)")
+    if pack_lines:
+        remarks.append(f"Qty in packs on {_lines(pack_lines)} (pack size inferred, check)")
     if missing:
         remarks.append(f"{_lines(missing)} of the bill not on invoice")
     if extras:
