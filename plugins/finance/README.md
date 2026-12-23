@@ -23,7 +23,7 @@ flowchart LR
    - **Create**
 
 ### Use
-1. Drop the Odoo export (up to ~25 bills) into `MRC Bill Reco/input`.
+1. Drop the Odoo export(s) into `MRC Bill Reco/input`. One run handles 100–200 bills: Claude reads up to 10 invoices at a time, then re-reads any invoice whose figures don't add up (line taxable + tax vs total, lines vs grand total) once before writing the report.
 2. Open the task → **New run**. Keep the computer awake and Claude open until it finishes.
 3. Open the report in `output`.
 

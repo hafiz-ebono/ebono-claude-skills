@@ -3,7 +3,9 @@ import hashlib
 import json
 import shutil
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
 from urllib.parse import urlparse
@@ -13,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 INSTALL = "pip install openpyxl pypdf Pillow"
+WORKERS = 8  # parallel PDF downloads
 
 
 class Fail(Exception):
@@ -120,6 +123,12 @@ def _fetch_bill(b: dict, work: Path) -> None:
         b["download_error"] = f"PDF unreadable: {e}"
 
 
+def _save(bj: Path, data: dict) -> None:
+    tmp = bj.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, default=str))
+    tmp.replace(bj)  # atomic: an interrupted run never leaves a half-written bills.json
+
+
 def _prepare_one(path: Path, work: Path) -> dict:
     from export import parse_export
 
@@ -128,25 +137,43 @@ def _prepare_one(path: Path, work: Path) -> dict:
         shutil.rmtree(work, ignore_errors=True)
     if bj.exists():
         data = json.loads(bj.read_text())
-        for b in data["bills"]:
-            if b["download_error"]:
-                _fetch_bill(b, work)
     else:
         work.mkdir(parents=True, exist_ok=True)
         bills = parse_export(path)
         for b in bills:
             b["pdf"] = str((work / f"{b['idx']}.pdf").resolve())
-            _fetch_bill(b, work)
+            # not fetched yet: if the run stops, the next prepare retries it like a failed download
+            b["download_error"], b["images"], b["warnings"] = "PDF download failed: not attempted", [], []
         data = {"input": str(path.resolve()), "sig": _sig(path), "bills": bills}
-    bj.write_text(json.dumps(data, default=str))
-    bills = json.loads(bj.read_text())["bills"]
+        _save(bj, data)
+    lock = threading.Lock()
+
+    def one(b):
+        _fetch_bill(b, work)
+        with lock:
+            _save(bj, data)
+
+    with ThreadPoolExecutor(WORKERS) as ex:
+        list(ex.map(one, [b for b in data["bills"] if b["download_error"]]))
+    bills = data["bills"]
     todo = [
-        {"idx": b["idx"], "pdf": b["pdf"], "images": b["images"], "warnings": b["warnings"],
-         "extraction": str((work / f"{b['idx']}.json").resolve())}
+        {"idx": b["idx"], "extraction": str((work / f"{b['idx']}.json").resolve())}
         for b in bills if not b["download_error"] and not (work / f"{b['idx']}.json").exists()
     ]
     blocked = bool(bills) and all(b["download_error"] for b in bills)
-    return {"stem": path.stem, "bills": len(bills), "network_blocked": blocked, "todo": todo}
+    return {"stem": path.stem, "bills": len(bills), "work": str(work.resolve()),
+            "network_blocked": blocked, "todo": todo}
+
+
+def bill(work: Path, idx: int) -> dict:
+    """One bill's brief for its extraction subagent, so no agent loads the whole bills.json."""
+    work = Path(work).resolve()
+    for b in json.loads((work / "bills.json").read_text())["bills"]:
+        if b["idx"] == idx:
+            return {"idx": idx, "pdf": b["pdf"], "images": b["images"], "warnings": b["warnings"],
+                    "download_error": b["download_error"], "extraction": str(work / f"{idx}.json"),
+                    "header": b["header"], "lines": b["lines"]}
+    raise Fail({"error": "no_such_bill", "idx": idx}, 1)
 
 
 def prepare(root: Path) -> dict:
@@ -236,6 +263,51 @@ def _load_extractions(work: Path, bills: list[dict]) -> tuple[dict, list[str]]:
     return exts, missing
 
 
+def _inconsistent(e: dict) -> list[str]:
+    """Arithmetic the invoice itself must satisfy; a failure means a digit was probably misread."""
+    from rules import TOL, _inv_total
+
+    out = []
+    lines = [l for l in e["lines"] if l.get("qty_pcs")]
+    for n, l in enumerate(e["lines"], start=1):
+        parts = (l.get("taxable"), l.get("tax_amount"), l.get("total"))
+        if l.get("qty_pcs") and None not in parts and abs(parts[0] + parts[1] - parts[2]) > TOL:
+            out.append(f"line {n}: taxable {parts[0]} + tax {parts[1]} != total {parts[2]}")
+    total = _inv_total(lines) if lines else None
+    gt = e.get("grand_total")
+    if total is not None and gt is not None:
+        diff = total + (e.get("round_off") or 0) - gt
+        if abs(diff) > TOL:
+            out.append(f"lines add up to {total:.2f}, grand total {gt} (off by {diff:+.2f})")
+    return out
+
+
+def check(root: Path) -> dict:
+    root = Path(root).resolve()
+    res = []
+    for work in sorted(p for p in (root / "work").glob("*") if (p / "bills.json").exists()):
+        pending, redo, ok = [], [], 0
+        for b in json.loads((work / "bills.json").read_text())["bills"]:
+            if b["download_error"]:
+                continue
+            f = work / f"{b['idx']}.json"
+            if not f.exists():
+                pending.append(b["idx"])
+                continue
+            try:
+                e = json.loads(f.read_text())
+                reasons = [f"malformed JSON: {_check(e)}"] if _check(e) else (
+                    _inconsistent(e) if e["readable"] else [])
+            except ValueError as err:
+                reasons = [f"malformed JSON: {err}"]
+            if reasons:
+                redo.append({"idx": b["idx"], "extraction": str(f), "reasons": reasons})
+            else:
+                ok += 1
+        res.append({"stem": work.name, "ok": ok, "pending": pending, "redo": redo})
+    return {"inputs": res}
+
+
 def finalize(root: Path) -> dict:
     from rules import reconcile
     from workbook import write_output
@@ -302,6 +374,10 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prepare").add_argument("root")
     sub.add_parser("finalize").add_argument("root")
+    sub.add_parser("check").add_argument("root")
+    bp = sub.add_parser("bill")
+    bp.add_argument("work")
+    bp.add_argument("idx", type=int)
     c = sub.add_parser("crop")
     c.add_argument("image")
     c.add_argument("--out", required=True)
@@ -313,8 +389,10 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "crop":
             res = crop(a.image, a.out, a.rotate, a.box, a.width)
+        elif a.cmd == "bill":
+            res = bill(Path(a.work), a.idx)
         else:
-            res = {"prepare": prepare, "finalize": finalize}[a.cmd](Path(a.root))
+            res = {"prepare": prepare, "finalize": finalize, "check": check}[a.cmd](Path(a.root))
     except Fail as f:
         print(json.dumps(f.payload))
         return f.code
