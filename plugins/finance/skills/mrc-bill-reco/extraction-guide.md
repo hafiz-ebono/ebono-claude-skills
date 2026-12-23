@@ -81,6 +81,12 @@ A free item keeps its printed qty (it is goods received); only rows printed with
   the row from the row above or below (product names often print half a row off the numbers):
   re-crop that band of rows and pair each name with the qty, rate and amount on the same row.
   Still not equal after re-reading: copy what is printed and add a note.
+- **Row pairing:** pair names with numbers by counting, not by eye: list the product names top
+  to bottom and the number rows (qty, rate, amount) top to bottom; the Nth name goes with the Nth
+  number row, and both lists must be the same length. Use the printed S.No if there is one.
+  If two or more neighbouring lines disagree with their bill lines in a way that looks like a
+  swap, recount the pairing on a fresh crop before writing. The bill is only a reason to recount;
+  never take values from it.
 - `bill_line`: the `idx` of the Odoo bill line this invoice line is, or `null` if none.
   - Pair by meaning (short codes, brand abbreviations, pack size), confirmed by qty/price.
   - One SKU split over two invoice lines: both get the same `bill_line`.
