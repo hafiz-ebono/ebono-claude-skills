@@ -101,6 +101,7 @@ def test_reference_whitespace_trimmed():
 @pytest.mark.parametrize("po,origin", [
     ("4410552", "PO4410552"), ("PO-4410387", "PO4410387"),
     ("PO.NO.4410387", "PO4410387"), ("P.O. Number: 4410387", "PO4410387"),
+    ("PO No: PO4410387", "PO4410387"),
 ])
 def test_po_variants_match(po, origin):
     r = reconcile(mk_bill(origin=origin), mk_ext(po_no=po))
@@ -120,9 +121,9 @@ def test_po_prefix_does_not_hide_a_wrong_number(po):
     assert r["result"] == "Precheck Failed"
 
 
-@pytest.mark.parametrize("po", ["SO-4072", "SO-2627-3278"])
+@pytest.mark.parametrize("po", ["SO-1001", "SO-9999-0001", "SO NO 1001"])
 def test_vendor_sales_order_is_not_a_po(po):
-    r = reconcile(mk_bill(), mk_ext(po_no=po))
+    r = reconcile(mk_bill(origin="PO4410387"), mk_ext(po_no=po))
     assert r["result"] == "Precheck Failed"
     assert r["remarks"] == ["PO not mentioned on invoice"]
 
@@ -131,10 +132,22 @@ def test_vendor_sales_order_is_not_a_po(po):
     ("NORTHKART IND. PVT. LTD.-KARNATAKA", "[MRC99010] NORTHKART INDIA PRIVATE LIMITED", True),
     ("Northkart Ind.", "[MRC99010] Northkart Industries Ltd", True),
     ("SOUTHMART IND. PVT. LTD.-KARNATAKA", "[MRC99010] NORTHKART INDIA PRIVATE LIMITED", False),
+    # the shared "industries" / "india" must not make look-alike names similar enough
+    ("P.K. Ind.", "[MRC99010] R.K. Industries", False),
+    ("Lion Ind.", "[MRC99010] Zion Industries", False),
+    ("Tata Ind.", "[MRC99010] Bata India", False),
+    ("Ind.", "[MRC99010] Sharma Industries", False),
 ])
 def test_seller_ind_abbreviation(seller, partner, ok):
     r = reconcile(mk_bill(partner=partner), mk_ext(seller_name=seller))
     assert (r["result"] == "All Pass") is ok
+
+
+@pytest.mark.parametrize("po", ["SO-12 / PO4410387", "SOUTH 4410387"])
+def test_so_text_with_our_po_number_is_a_mismatch(po):
+    r = reconcile(mk_bill(origin="PO4410387"), mk_ext(po_no=po))
+    assert r["result"] == "Precheck Failed"
+    assert "PO not mentioned on invoice" not in r["remarks"]
 
 
 def test_misspelt_buyer_fails():
@@ -614,7 +627,7 @@ def test_returned_false_is_normal_line():
 
 
 def test_units_and_packs_share_one_remark():
-    # Elumalai 3978 shape: one line amount-matched, one line a pack ratio with a ₹2 gap
+    # one line amount-matched, one line a pack ratio with a ₹2 gap
     bill = mk_bill([bl("Turmeric 50g", qty=1200, price=15, rate=5), bl("Garam 50g", qty=600, price=23.33, rate=5)])
     g = il("GARAM MASALA 50GM", qty=30, price=466.67, rate=5, bill_line=1)
     g["taxable"], g["tax_amount"], g["total"] = 14000.0, 700.0, 14700.0

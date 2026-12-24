@@ -54,6 +54,13 @@ def _sig(path: Path) -> str:
     return _fingerprint(Path(path))
 
 
+def _unchanged(sig, path: Path) -> bool:
+    if isinstance(sig, list):  # run started on v0.1.7 or older: [size, mtime_ns]
+        st = Path(path).stat()
+        return sig == [st.st_size, st.st_mtime_ns]
+    return sig == _sig(path)
+
+
 FP_TAG = "mrc-bill-reco:"
 
 
@@ -134,7 +141,7 @@ def _prepare_one(path: Path, work: Path) -> dict:
     from export import parse_export
 
     bj = work / "bills.json"
-    if bj.exists() and json.loads(bj.read_text()).get("sig") != _sig(path):
+    if bj.exists() and not _unchanged(json.loads(bj.read_text()).get("sig"), path):
         shutil.rmtree(work, ignore_errors=True)
     if bj.exists():
         data = json.loads(bj.read_text())
@@ -324,7 +331,7 @@ def finalize(root: Path) -> dict:
         if not src.exists():
             skipped.append({"stem": work.name, "reason": "input missing"})
             continue
-        if data.get("sig") != _sig(src):
+        if not _unchanged(data.get("sig"), src):
             raise Fail({"error": "input_changed", "stem": work.name}, 2)
         exts, missing = _load_extractions(work, data["bills"])
         if missing:

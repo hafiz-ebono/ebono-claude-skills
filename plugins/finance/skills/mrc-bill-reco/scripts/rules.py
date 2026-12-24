@@ -35,20 +35,24 @@ def _seller(s: str) -> str:
 
 def _expand_ind(a: str, b: str) -> str:
     # "IND." is India or Industries: take whichever the other name spells out
+    if a == "ind":
+        return a
     full = next((w for w in b.split() if w in ("india", "industries")), "ind")
     return " ".join(full if w == "ind" else w for w in a.split())
 
 
 def _seller_ok(a: str, b: str) -> bool:
     a, b = _seller(a), _seller(b)
-    a, b = _expand_ind(a, b), _expand_ind(b, a)
     if not a or not b:
         return False
+    # similarity on the names as printed: an expanded shared word would lift look-alikes over 0.8
+    ratio = difflib.SequenceMatcher(None, a, b).ratio()
+    a, b = _expand_ind(a, b), _expand_ind(b, a)
     short, long_ = sorted((a.split(), b.split()), key=len)
     subset = len(short) >= 2 and set(short) <= set(long_)
     shorter = min(a, b, key=len)
     sub = (len(shorter.split()) >= 2 or len(shorter) >= 6) and (a in b or b in a)
-    return sub or subset or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+    return sub or subset or ratio >= 0.8
 
 
 def _buyer_ok(name) -> bool:
@@ -57,7 +61,7 @@ def _buyer_ok(name) -> bool:
 
 
 def _po(s) -> str:
-    return re.sub(r"^P[O0](NO|NUMBER)?", "", re.sub(r"[^A-Z0-9]", "", _str(s).upper()))
+    return re.sub(r"^(P[O0](NO|NUMBER)?)+", "", re.sub(r"[^A-Z0-9]", "", _str(s).upper()))
 
 
 def _prechecks(h: dict, ext: dict) -> tuple[list[str], list[str]]:
@@ -105,7 +109,8 @@ def _prechecks(h: dict, ext: dict) -> tuple[list[str], list[str]]:
     elif src == "illegible" or (src in ("printed", "handwritten") and not ext.get("po_no")):
         fails.append("PO not legible")
     elif origin and src in ("printed", "handwritten") and _po(ext["po_no"]) != _po(origin):
-        if _po(ext["po_no"]).startswith("SO"):  # vendor's own sales order no in the PO field
+        po = _po(ext["po_no"])
+        if re.match(r"SO(NO)?\d", po) and _po(origin) not in po:  # vendor's own sales order no
             fails.append("PO not mentioned on invoice")
         else:
             fails.append(f"PO {ext['po_no']} vs bill {origin}")
