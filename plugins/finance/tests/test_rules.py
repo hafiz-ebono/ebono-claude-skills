@@ -137,6 +137,8 @@ def test_vendor_sales_order_is_not_a_po(po):
     ("Lion Ind.", "[MRC99010] Zion Industries", False),
     ("Tata Ind.", "[MRC99010] Bata India", False),
     ("Ind.", "[MRC99010] Sharma Industries", False),
+    ("Shree Ind.", "[MRC99010] Shree Ganesh Industries", False),
+    ("Ind. Foods", "[MRC99010] Sharma Foods Industries", False),
 ])
 def test_seller_ind_abbreviation(seller, partner, ok):
     r = reconcile(mk_bill(partner=partner), mk_ext(seller_name=seller))

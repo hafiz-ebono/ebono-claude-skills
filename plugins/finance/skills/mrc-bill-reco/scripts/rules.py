@@ -35,8 +35,6 @@ def _seller(s: str) -> str:
 
 def _expand_ind(a: str, b: str) -> str:
     # "IND." is India or Industries: take whichever the other name spells out
-    if a == "ind":
-        return a
     full = next((w for w in b.split() if w in ("india", "industries")), "ind")
     return " ".join(full if w == "ind" else w for w in a.split())
 
@@ -45,14 +43,15 @@ def _seller_ok(a: str, b: str) -> bool:
     a, b = _seller(a), _seller(b)
     if not a or not b:
         return False
-    # similarity on the names as printed: an expanded shared word would lift look-alikes over 0.8
-    ratio = difflib.SequenceMatcher(None, a, b).ratio()
-    a, b = _expand_ind(a, b), _expand_ind(b, a)
     short, long_ = sorted((a.split(), b.split()), key=len)
     subset = len(short) >= 2 and set(short) <= set(long_)
     shorter = min(a, b, key=len)
     sub = (len(shorter.split()) >= 2 or len(shorter) >= 6) and (a in b or b in a)
-    return sub or subset or ratio >= 0.8
+    if sub or subset or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8:
+        return True
+    # an expanded "IND." is a generic word, so it only counts inside a whole-name match
+    s, l = sorted((_expand_ind(a, b), _expand_ind(b, a)), key=len)
+    return len(s.split()) >= 2 and f" {s} " in f" {l} "
 
 
 def _buyer_ok(name) -> bool:
