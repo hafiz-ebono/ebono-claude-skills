@@ -33,8 +33,15 @@ def _seller(s: str) -> str:
     return " ".join(w for w in words if w not in _STOP)
 
 
+def _expand_ind(a: str, b: str) -> str:
+    # "IND." is India or Industries: take whichever the other name spells out
+    full = next((w for w in b.split() if w in ("india", "industries")), "ind")
+    return " ".join(full if w == "ind" else w for w in a.split())
+
+
 def _seller_ok(a: str, b: str) -> bool:
     a, b = _seller(a), _seller(b)
+    a, b = _expand_ind(a, b), _expand_ind(b, a)
     if not a or not b:
         return False
     short, long_ = sorted((a.split(), b.split()), key=len)
@@ -50,7 +57,7 @@ def _buyer_ok(name) -> bool:
 
 
 def _po(s) -> str:
-    return re.sub(r"^P[O0]", "", re.sub(r"[^A-Z0-9]", "", _str(s).upper()))
+    return re.sub(r"^P[O0](NO|NUMBER)?", "", re.sub(r"[^A-Z0-9]", "", _str(s).upper()))
 
 
 def _prechecks(h: dict, ext: dict) -> tuple[list[str], list[str]]:
@@ -98,7 +105,10 @@ def _prechecks(h: dict, ext: dict) -> tuple[list[str], list[str]]:
     elif src == "illegible" or (src in ("printed", "handwritten") and not ext.get("po_no")):
         fails.append("PO not legible")
     elif origin and src in ("printed", "handwritten") and _po(ext["po_no"]) != _po(origin):
-        fails.append(f"PO {ext['po_no']} vs bill {origin}")
+        if _po(ext["po_no"]).startswith("SO"):  # vendor's own sales order no in the PO field
+            fails.append("PO not mentioned on invoice")
+        else:
+            fails.append(f"PO {ext['po_no']} vs bill {origin}")
     return notes, fails
 
 

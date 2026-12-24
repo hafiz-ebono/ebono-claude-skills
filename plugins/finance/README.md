@@ -37,7 +37,7 @@ Exports stay in `input`. **An export with a report in `output` is done** and is 
 | **Minor Price Issue** | Price gaps, every line within 2% | Round off, approve |
 | **Major Price Issue** | A line off by more than 2%, or GST rate differs | Check with stakeholder |
 | **Quantity Issue** | Quantity differs, or a line missing / extra | Check with stakeholder |
-| **Precheck Failed** | Invoice no, date, vendor, billed-to (Ebono / Savomart) or PO doesn't match | Check with stakeholder |
+| **Precheck Failed** | Invoice no, date, vendor, billed-to (Ebono / Savomart; a misspelt name fails) or PO doesn't match. A vendor's own sales order no (SO-...) counts as PO not mentioned | Check with stakeholder |
 | **Invoice PDF Non readable** | Page missing, blurry or download failed | Get a clear PDF, run again |
 
 A bill can have several results. **Remarks** is a short summary (e.g. "Qty differs on 1 line"); each differing line is on the **line items discrepencies** sheet. Unit prices are compared after rounding to 2 decimals, and gaps of ₹1 or less are ignored. If an invoice prints only GST % and the total incl. GST per line (no taxable amount), the taxable amount is worked out as total ÷ (1 + GST %), so those lines are still price-checked.

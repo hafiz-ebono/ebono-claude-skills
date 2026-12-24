@@ -98,7 +98,10 @@ def test_reference_whitespace_trimmed():
     assert r["result"] == "All Pass"
 
 
-@pytest.mark.parametrize("po,origin", [("4410552", "PO4410552"), ("PO-4410387", "PO4410387")])
+@pytest.mark.parametrize("po,origin", [
+    ("4410552", "PO4410552"), ("PO-4410387", "PO4410387"),
+    ("PO.NO.4410387", "PO4410387"), ("P.O. Number: 4410387", "PO4410387"),
+])
 def test_po_variants_match(po, origin):
     r = reconcile(mk_bill(origin=origin), mk_ext(po_no=po))
     assert r["result"] == "All Pass"
@@ -109,6 +112,34 @@ def test_po_absent_and_illegible():
     assert "PO not mentioned on invoice" in r["remarks"]
     r = reconcile(mk_bill(), mk_ext(po_no=None, po_source="illegible"))
     assert "PO not legible" in r["remarks"]
+
+
+@pytest.mark.parametrize("po", ["PO.NO.4410388", "PO 4410388"])
+def test_po_prefix_does_not_hide_a_wrong_number(po):
+    r = reconcile(mk_bill(origin="PO4410387"), mk_ext(po_no=po))
+    assert r["result"] == "Precheck Failed"
+
+
+@pytest.mark.parametrize("po", ["SO-4072", "SO-2627-3278"])
+def test_vendor_sales_order_is_not_a_po(po):
+    r = reconcile(mk_bill(), mk_ext(po_no=po))
+    assert r["result"] == "Precheck Failed"
+    assert r["remarks"] == ["PO not mentioned on invoice"]
+
+
+@pytest.mark.parametrize("seller,partner,ok", [
+    ("NORTHKART IND. PVT. LTD.-KARNATAKA", "[MRC99010] NORTHKART INDIA PRIVATE LIMITED", True),
+    ("Northkart Ind.", "[MRC99010] Northkart Industries Ltd", True),
+    ("SOUTHMART IND. PVT. LTD.-KARNATAKA", "[MRC99010] NORTHKART INDIA PRIVATE LIMITED", False),
+])
+def test_seller_ind_abbreviation(seller, partner, ok):
+    r = reconcile(mk_bill(partner=partner), mk_ext(seller_name=seller))
+    assert (r["result"] == "All Pass") is ok
+
+
+def test_misspelt_buyer_fails():
+    r = run(ext=mk_ext(buyer_name="EBONA PVT LTD"))
+    assert r["result"] == "Precheck Failed"
 
 
 def test_po_mismatch_fails():
