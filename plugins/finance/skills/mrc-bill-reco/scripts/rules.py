@@ -270,10 +270,9 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
     qty_issue = bool(missing or returned_lines or units_lines or pack_lines or qty_impact or extras)
     if qty_impact:
         remarks.append(f"Qty differs on {_lines(len(qty_impact))} (value ₹{sum(qty_impact):+,.2f})")
-    if units_lines:
-        remarks.append(f"Qty differs on {_lines(units_lines)} but amounts match (units, check)")
-    if pack_lines:
-        remarks.append(f"Qty in packs on {_lines(pack_lines)} (pack size inferred, check)")
+    if units_lines or pack_lines:
+        # amounts match, or a whole pack ratio: both are the invoice counting in other units
+        remarks.append(f"Qty in different units on {_lines(units_lines + pack_lines)} (check)")
     if returned_lines:
         remarks.append(f"{_lines(returned_lines)} of the bill marked returned on invoice")
     if returned_unbilled:

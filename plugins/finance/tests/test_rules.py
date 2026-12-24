@@ -353,7 +353,7 @@ def test_qty_differs_amounts_match_is_units_not_price():
     bill = mk_bill([bl(qty=120, price=18)])
     r = reconcile(bill, mk_ext([il(qty=5, price=432)]))
     assert r["result"] == "Quantity Issue"
-    assert "Qty differs on 1 line but amounts match (units, check)" in r["remarks"]
+    assert "Qty in different units on 1 line (check)" in r["remarks"]
     assert not any(x.startswith("Price") for x in r["remarks"])
 
 
@@ -523,7 +523,7 @@ def test_case_qty_with_price_gap_is_units_and_price_checked():
     bill = mk_bill([bl("Bajji 200g", qty=300, price=28.35, rate=5)])
     r = reconcile(bill, mk_ext([il("BAJJI MIX 200GM", qty=60, price=135.71, rate=5)]))
     assert r["result"] == "Quantity Issue; Major Price Issue"
-    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert "Qty in different units on 1 line (check)" in r["remarks"]
     assert not any(x.startswith("Qty differs on") for x in r["remarks"])
     assert r["remarks"][1].startswith("Price differs on 1 line (gap ₹")
     row = r["line_rows"][0]
@@ -538,7 +538,7 @@ def test_case_qty_rounding_gap_is_units_no_price():
     ln["total"] = 14700.0
     r = reconcile(bill, mk_ext([ln]))
     assert r["result"] == "Quantity Issue"
-    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert "Qty in different units on 1 line (check)" in r["remarks"]
     assert not any(x.startswith("Price") for x in r["remarks"])
 
 
@@ -553,7 +553,7 @@ def test_half_delivery_stays_qty_issue():
 def test_bill_in_cases_invoice_in_pcs_is_units():
     bill = mk_bill([bl(qty=5, price=240)])
     r = reconcile(bill, mk_ext([il(qty=120, price=10.2)]))
-    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert "Qty in different units on 1 line (check)" in r["remarks"]
     assert "Minor Price Issue" in r["result"]
 
 
@@ -580,3 +580,13 @@ def test_returned_false_is_normal_line():
     ln = il()
     ln["returned"] = False
     assert run(ext=mk_ext([ln]))["result"] == "All Pass"
+
+
+def test_units_and_packs_share_one_remark():
+    # Elumalai 3978 shape: one line amount-matched, one line a pack ratio with a ₹2 gap
+    bill = mk_bill([bl("Turmeric 50g", qty=1200, price=15, rate=5), bl("Garam 50g", qty=600, price=23.33, rate=5)])
+    g = il("GARAM MASALA 50GM", qty=30, price=466.67, rate=5, bill_line=1)
+    g["taxable"], g["tax_amount"], g["total"] = 14000.0, 700.0, 14700.0
+    r = reconcile(bill, mk_ext([il("TURMERIC POW 50GM", qty=60, price=300, rate=5), g]))
+    assert [x for x in r["remarks"] if x.startswith("Qty")] == ["Qty in different units on 2 lines (check)"]
+    assert r["result"] == "Quantity Issue"

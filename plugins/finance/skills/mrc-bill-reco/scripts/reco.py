@@ -48,9 +48,10 @@ def fetch_pdf(url: str, dest: Path) -> None:
     raise last
 
 
-def _sig(path: Path) -> list[int]:
-    st = Path(path).stat()
-    return [st.st_size, st.st_mtime_ns]
+def _sig(path: Path) -> str:
+    # content, not mtime: sync tools and copies change mtime alone, and a false
+    # "changed" makes prepare discard every finished extraction
+    return _fingerprint(Path(path))
 
 
 FP_TAG = "mrc-bill-reco:"
