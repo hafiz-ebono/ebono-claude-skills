@@ -46,6 +46,14 @@ Invoices that bill in boxes or strips (e.g. 60 boxes where the bill has 1,200 pc
 
 Lines the warehouse marks by hand as returned / not received: if the bill still charges for them, the remark says **"N lines of the bill marked returned on invoice"** (Quantity Issue). If the bill already leaves them out, the remark **"N lines on invoice marked returned, not billed"** explains the invoice-total gap, with no label. Free items on the invoice that aren't on the bill show as "on invoice not on bill".
 
+### Limits
+- Supports the review, doesn't replace it: it never approves bills or changes anything in Odoo.
+- Compares the invoice with the Odoo bill only, not with the quantity physically received.
+- Invoices with missing pages or blurred photos can't be checked; get a clear, complete PDF and run again.
+- Handwriting and unclear photos can occasionally be misread. Check flagged bills against the invoice before acting, and spot-check a few All Pass bills.
+- Vendors with very similar names may not always be told apart.
+- Covers Non-F&V MRC vendor bills only. Every invoice is read by Claude, so usage grows with the number of bills.
+
 ### Updates
 Automatic with auto-sync. Otherwise **Check for updates** on the plugin.
 
