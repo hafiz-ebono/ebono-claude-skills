@@ -98,7 +98,11 @@ def test_reference_whitespace_trimmed():
     assert r["result"] == "All Pass"
 
 
-@pytest.mark.parametrize("po,origin", [("4410552", "PO4410552"), ("PO-4410387", "PO4410387")])
+@pytest.mark.parametrize("po,origin", [
+    ("4410552", "PO4410552"), ("PO-4410387", "PO4410387"),
+    ("PO.NO.4410387", "PO4410387"), ("P.O. Number: 4410387", "PO4410387"),
+    ("PO No: PO4410387", "PO4410387"),
+])
 def test_po_variants_match(po, origin):
     r = reconcile(mk_bill(origin=origin), mk_ext(po_no=po))
     assert r["result"] == "All Pass"
@@ -109,6 +113,48 @@ def test_po_absent_and_illegible():
     assert "PO not mentioned on invoice" in r["remarks"]
     r = reconcile(mk_bill(), mk_ext(po_no=None, po_source="illegible"))
     assert "PO not legible" in r["remarks"]
+
+
+@pytest.mark.parametrize("po", ["PO.NO.4410388", "PO 4410388"])
+def test_po_prefix_does_not_hide_a_wrong_number(po):
+    r = reconcile(mk_bill(origin="PO4410387"), mk_ext(po_no=po))
+    assert r["result"] == "Precheck Failed"
+
+
+@pytest.mark.parametrize("po", ["SO-1001", "SO-9999-0001", "SO NO 1001"])
+def test_vendor_sales_order_is_not_a_po(po):
+    r = reconcile(mk_bill(origin="PO4410387"), mk_ext(po_no=po))
+    assert r["result"] == "Precheck Failed"
+    assert r["remarks"] == ["PO not mentioned on invoice"]
+
+
+@pytest.mark.parametrize("seller,partner,ok", [
+    ("NORTHKART IND. PVT. LTD.-KARNATAKA", "[MRC99010] NORTHKART INDIA PRIVATE LIMITED", True),
+    ("Northkart Ind.", "[MRC99010] Northkart Industries Ltd", True),
+    ("SOUTHMART IND. PVT. LTD.-KARNATAKA", "[MRC99010] NORTHKART INDIA PRIVATE LIMITED", False),
+    # the shared "industries" / "india" must not make look-alike names similar enough
+    ("P.K. Ind.", "[MRC99010] R.K. Industries", False),
+    ("Lion Ind.", "[MRC99010] Zion Industries", False),
+    ("Tata Ind.", "[MRC99010] Bata India", False),
+    ("Ind.", "[MRC99010] Sharma Industries", False),
+    ("Shree Ind.", "[MRC99010] Shree Ganesh Industries", False),
+    ("Ind. Foods", "[MRC99010] Sharma Foods Industries", False),
+])
+def test_seller_ind_abbreviation(seller, partner, ok):
+    r = reconcile(mk_bill(partner=partner), mk_ext(seller_name=seller))
+    assert (r["result"] == "All Pass") is ok
+
+
+@pytest.mark.parametrize("po", ["SO-12 / PO4410387", "SOUTH 4410387"])
+def test_so_text_with_our_po_number_is_a_mismatch(po):
+    r = reconcile(mk_bill(origin="PO4410387"), mk_ext(po_no=po))
+    assert r["result"] == "Precheck Failed"
+    assert "PO not mentioned on invoice" not in r["remarks"]
+
+
+def test_misspelt_buyer_fails():
+    r = run(ext=mk_ext(buyer_name="EBONA PVT LTD"))
+    assert r["result"] == "Precheck Failed"
 
 
 def test_po_mismatch_fails():
@@ -353,7 +399,7 @@ def test_qty_differs_amounts_match_is_units_not_price():
     bill = mk_bill([bl(qty=120, price=18)])
     r = reconcile(bill, mk_ext([il(qty=5, price=432)]))
     assert r["result"] == "Quantity Issue"
-    assert "Qty differs on 1 line but amounts match (units, check)" in r["remarks"]
+    assert "Qty in different units on 1 line (check)" in r["remarks"]
     assert not any(x.startswith("Price") for x in r["remarks"])
 
 
@@ -523,7 +569,7 @@ def test_case_qty_with_price_gap_is_units_and_price_checked():
     bill = mk_bill([bl("Bajji 200g", qty=300, price=28.35, rate=5)])
     r = reconcile(bill, mk_ext([il("BAJJI MIX 200GM", qty=60, price=135.71, rate=5)]))
     assert r["result"] == "Quantity Issue; Major Price Issue"
-    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert "Qty in different units on 1 line (check)" in r["remarks"]
     assert not any(x.startswith("Qty differs on") for x in r["remarks"])
     assert r["remarks"][1].startswith("Price differs on 1 line (gap ₹")
     row = r["line_rows"][0]
@@ -538,7 +584,7 @@ def test_case_qty_rounding_gap_is_units_no_price():
     ln["total"] = 14700.0
     r = reconcile(bill, mk_ext([ln]))
     assert r["result"] == "Quantity Issue"
-    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert "Qty in different units on 1 line (check)" in r["remarks"]
     assert not any(x.startswith("Price") for x in r["remarks"])
 
 
@@ -553,7 +599,7 @@ def test_half_delivery_stays_qty_issue():
 def test_bill_in_cases_invoice_in_pcs_is_units():
     bill = mk_bill([bl(qty=5, price=240)])
     r = reconcile(bill, mk_ext([il(qty=120, price=10.2)]))
-    assert "Qty in packs on 1 line (pack size inferred, check)" in r["remarks"]
+    assert "Qty in different units on 1 line (check)" in r["remarks"]
     assert "Minor Price Issue" in r["result"]
 
 
@@ -580,3 +626,13 @@ def test_returned_false_is_normal_line():
     ln = il()
     ln["returned"] = False
     assert run(ext=mk_ext([ln]))["result"] == "All Pass"
+
+
+def test_units_and_packs_share_one_remark():
+    # one line amount-matched, one line a pack ratio with a ₹2 gap
+    bill = mk_bill([bl("Turmeric 50g", qty=1200, price=15, rate=5), bl("Garam 50g", qty=600, price=23.33, rate=5)])
+    g = il("GARAM MASALA 50GM", qty=30, price=466.67, rate=5, bill_line=1)
+    g["taxable"], g["tax_amount"], g["total"] = 14000.0, 700.0, 14700.0
+    r = reconcile(bill, mk_ext([il("TURMERIC POW 50GM", qty=60, price=300, rate=5), g]))
+    assert [x for x in r["remarks"] if x.startswith("Qty")] == ["Qty in different units on 2 lines (check)"]
+    assert r["result"] == "Quantity Issue"

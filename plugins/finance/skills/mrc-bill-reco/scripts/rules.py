@@ -33,6 +33,12 @@ def _seller(s: str) -> str:
     return " ".join(w for w in words if w not in _STOP)
 
 
+def _expand_ind(a: str, b: str) -> str:
+    # "IND." is India or Industries: take whichever the other name spells out
+    full = next((w for w in b.split() if w in ("india", "industries")), "ind")
+    return " ".join(full if w == "ind" else w for w in a.split())
+
+
 def _seller_ok(a: str, b: str) -> bool:
     a, b = _seller(a), _seller(b)
     if not a or not b:
@@ -41,7 +47,11 @@ def _seller_ok(a: str, b: str) -> bool:
     subset = len(short) >= 2 and set(short) <= set(long_)
     shorter = min(a, b, key=len)
     sub = (len(shorter.split()) >= 2 or len(shorter) >= 6) and (a in b or b in a)
-    return sub or subset or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+    if sub or subset or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8:
+        return True
+    # an expanded "IND." is a generic word, so it only counts inside a whole-name match
+    s, l = sorted((_expand_ind(a, b), _expand_ind(b, a)), key=len)
+    return len(s.split()) >= 2 and f" {s} " in f" {l} "
 
 
 def _buyer_ok(name) -> bool:
@@ -50,7 +60,7 @@ def _buyer_ok(name) -> bool:
 
 
 def _po(s) -> str:
-    return re.sub(r"^P[O0]", "", re.sub(r"[^A-Z0-9]", "", _str(s).upper()))
+    return re.sub(r"^(P[O0](NO|NUMBER)?)+", "", re.sub(r"[^A-Z0-9]", "", _str(s).upper()))
 
 
 def _prechecks(h: dict, ext: dict) -> tuple[list[str], list[str]]:
@@ -98,7 +108,11 @@ def _prechecks(h: dict, ext: dict) -> tuple[list[str], list[str]]:
     elif src == "illegible" or (src in ("printed", "handwritten") and not ext.get("po_no")):
         fails.append("PO not legible")
     elif origin and src in ("printed", "handwritten") and _po(ext["po_no"]) != _po(origin):
-        fails.append(f"PO {ext['po_no']} vs bill {origin}")
+        po = _po(ext["po_no"])
+        if re.match(r"SO(NO)?\d", po) and _po(origin) not in po:  # vendor's own sales order no
+            fails.append("PO not mentioned on invoice")
+        else:
+            fails.append(f"PO {ext['po_no']} vs bill {origin}")
     return notes, fails
 
 
@@ -270,10 +284,9 @@ def reconcile(bill: dict, ext: dict | None, download_error: str | None = None) -
     qty_issue = bool(missing or returned_lines or units_lines or pack_lines or qty_impact or extras)
     if qty_impact:
         remarks.append(f"Qty differs on {_lines(len(qty_impact))} (value ₹{sum(qty_impact):+,.2f})")
-    if units_lines:
-        remarks.append(f"Qty differs on {_lines(units_lines)} but amounts match (units, check)")
-    if pack_lines:
-        remarks.append(f"Qty in packs on {_lines(pack_lines)} (pack size inferred, check)")
+    if units_lines or pack_lines:
+        # amounts match, or a whole pack ratio: both are the invoice counting in other units
+        remarks.append(f"Qty in different units on {_lines(units_lines + pack_lines)} (check)")
     if returned_lines:
         remarks.append(f"{_lines(returned_lines)} of the bill marked returned on invoice")
     if returned_unbilled:

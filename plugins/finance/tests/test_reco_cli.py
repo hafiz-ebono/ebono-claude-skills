@@ -454,3 +454,30 @@ def test_returned_must_be_bool(tmp_path, calls):
     (tmp_path / "work" / "a" / "1.json").write_text(json.dumps(_good_ext(lines=[dict(GOOD_LINE, returned="yes")])))
     out = json.loads(run("finalize", str(tmp_path)).stdout)
     assert "returned must be true or false" in out["missing"][0]
+
+
+def test_mtime_only_change_keeps_extractions(tmp_path, calls):
+    # mtime moved, bytes identical: work must survive
+    import os
+    make_input(tmp_path, n=1)
+    reco.prepare(tmp_path)
+    (tmp_path / "work" / "a" / "1.json").write_text(json.dumps(_good_ext(round_off=0)))
+    src = tmp_path / "input" / "a.xlsx"
+    st = src.stat()
+    os.utime(src, ns=(st.st_atime_ns, st.st_mtime_ns + 106))
+    assert reco.prepare(tmp_path)["inputs"][0]["todo"] == []
+    assert reco.finalize(tmp_path)["outputs"]
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_run_started_on_old_version_keeps_extractions_unless_export_changed(tmp_path, calls, changed):
+    # up to v0.1.7 sig was [size, mtime_ns]
+    make_input(tmp_path, n=1)
+    reco.prepare(tmp_path)
+    work = tmp_path / "work" / "a"
+    (work / "1.json").write_text(json.dumps(_good_ext(round_off=0)))
+    st = (tmp_path / "input" / "a.xlsx").stat()
+    data = json.loads((work / "bills.json").read_text())
+    data["sig"] = [st.st_size + changed, st.st_mtime_ns]
+    (work / "bills.json").write_text(json.dumps(data))
+    assert len(reco.prepare(tmp_path)["inputs"][0]["todo"]) == changed

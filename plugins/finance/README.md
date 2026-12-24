@@ -37,12 +37,12 @@ Exports stay in `input`. **An export with a report in `output` is done** and is 
 | **Minor Price Issue** | Price gaps, every line within 2% | Round off, approve |
 | **Major Price Issue** | A line off by more than 2%, or GST rate differs | Check with stakeholder |
 | **Quantity Issue** | Quantity differs, or a line missing / extra | Check with stakeholder |
-| **Precheck Failed** | Invoice no, date, vendor, billed-to (Ebono / Savomart) or PO doesn't match | Check with stakeholder |
+| **Precheck Failed** | Invoice no, date, vendor, billed-to (Ebono / Savomart; a misspelt name fails) or PO doesn't match. A vendor's own sales order no (SO-...) counts as PO not mentioned | Check with stakeholder |
 | **Invoice PDF Non readable** | Page missing, blurry or download failed | Get a clear PDF, run again |
 
 A bill can have several results. **Remarks** is a short summary (e.g. "Qty differs on 1 line"); each differing line is on the **line items discrepencies** sheet. Unit prices are compared after rounding to 2 decimals, and gaps of ₹1 or less are ignored. If an invoice prints only GST % and the total incl. GST per line (no taxable amount), the taxable amount is worked out as total ÷ (1 + GST %), so those lines are still price-checked.
 
-Invoices that bill in boxes or strips (e.g. 60 boxes where the bill has 1,200 pcs) show as **Qty in packs (pack size inferred, check)** when the bill qty is a whole multiple of the invoice qty and the amount is within 25% of the bill. Those lines are still price-checked per piece, so a price gap isn't hidden. A genuine short supply (e.g. half delivered) still shows as "Qty differs".
+Invoices that bill in boxes or strips (e.g. 60 boxes where the bill has 1,200 pcs) show as **Qty in different units (check)**, a Quantity Issue to confirm, when the amounts match or the bill qty is a whole multiple of the invoice qty and the amount is within 25% of the bill. Whole-multiple lines are still price-checked per piece. Lines where only the amounts match are not, so confirm the quantity: it could also be a short supply at a higher price. A genuine short supply (e.g. half delivered) still shows as "Qty differs".
 
 Lines the warehouse marks by hand as returned / not received: if the bill still charges for them, the remark says **"N lines of the bill marked returned on invoice"** (Quantity Issue). If the bill already leaves them out, the remark **"N lines on invoice marked returned, not billed"** explains the invoice-total gap, with no label. Free items on the invoice that aren't on the bill show as "on invoice not on bill".
 
